@@ -231,7 +231,7 @@
     echo: false
   register: secret_prompts
   loop:
-    - { key: resend_api_key, label: "Resend API key (SMTP_PASSWORD of core-api)" }
+    - { key: resend_api_key, label: "Resend API key (SMTP_PASSWORD of core-api, auth-api and mairie360-api)" }
     - { key: s3_access_key, label: "Object Storage access key (S3_ACCESS_KEY of elearning-api)" }
     - { key: s3_secret_key, label: "Object Storage secret key (S3_SECRET_KEY of elearning-api)" }
     - { key: backup_access_key_id, label: "Backup bucket access key (AWS_ACCESS_KEY_ID)" }
