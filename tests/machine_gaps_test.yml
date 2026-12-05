@@ -30,6 +30,7 @@
       - [swap_total_mb, "2047"]
       - [kernel, "7.0.0-38-generic"]
       - [kubelet_shutdown_grace, "60s"]
+      - [logind_inhibit_delay_usec, "60000000"]
     degraded_state:
       - [ufw_status, inactive]
       - [ufw_default_incoming, allow]
@@ -44,6 +45,8 @@
       # MAIR-1366: dev booted 7.0.0-44 (Postgres 18 hangs there), without the kubelet graceful shutdown.
       - [kernel, "7.0.0-44-generic"]
       - [kubelet_shutdown_grace, ""]
+      # unattended-upgrades' logind drop-in caps the kubelet's grace at 30 s.
+      - [logind_inhibit_delay_usec, "30000000"]
   tasks:
     - name: Healthy machine
       ansible.builtin.set_fact:
@@ -93,6 +96,7 @@
           - "'swap-enabled' in other | map(attribute='id')"
           - "'kernel-version' in degraded | map(attribute='id')"
           - "'kubelet-shutdown-grace' in degraded | map(attribute='id')"
+          - "'logind-inhibit-delay' in degraded | map(attribute='id')"
 
     - name: "MAIR-1366: no kernel gap when node_kernel_version is empty, shutdown grace compared as written"
       ansible.builtin.set_fact:
@@ -106,4 +110,4 @@
       ansible.builtin.assert:
         that:
           - "'kernel-version' not in unpinned | map(attribute='id')"
-          - "unpinned | map(attribute='id') | list == ['kubelet-shutdown-grace']"
+          - "unpinned | map(attribute='id') | list == ['kubelet-shutdown-grace', 'logind-inhibit-delay']"

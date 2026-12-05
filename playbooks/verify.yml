@@ -232,6 +232,8 @@
           echo "swap_total_mb=$(awk '/^SwapTotal:/{print int($2/1024)}' /proc/meminfo)"
           echo "kernel=$(uname -r)"
           echo "kubelet_shutdown_grace=$(awk '/^shutdownGracePeriod:/{print $2}' /etc/rancher/k3s/kubelet.conf.d/20-shutdown.conf 2>/dev/null)"
+          # Effective cap of logind on shutdown inhibitors, in microseconds ("t 60000000").
+          echo "logind_inhibit_delay_usec=$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager InhibitDelayMaxUSec 2>/dev/null | awk '{print $2}')"
       args:
         executable: /bin/bash
       environment:

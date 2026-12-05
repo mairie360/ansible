@@ -12,10 +12,12 @@
 # - the kernel meta-packages are held, so unattended-upgrades installs no newer
 #   kernel, and the pinned packages are held, so it removes none of them;
 # - a machine still running another kernel is rebooted only with
-#   -e node_kernel_reboot=true (one machine at a time). Without it the play
+#   -e node_kernel_reboot=true (tasks/kernel_reboot.yml, at the end of the
+#   role, once the kubelet's graceful shutdown is active). Without it the play
 #   says so, and playbooks/verify.yml reports the kernel-version gap.
 #
-# node_kernel_version: "" leaves the kernel alone (no pin, no hold).
+# node_kernel_version: "" removes the GRUB drop-in (main.yml); the holds stay
+# (README, "Kernel pin and graceful shutdown").
 
 - name: Install the pinned kernel
   ansible.builtin.apt:
@@ -63,63 +65,41 @@
       GRUB_DEFAULT="{{ node_kernel_grub_entry }}"
   register: node_kernel_grub
 
-- name: Regenerate the GRUB configuration
-  ansible.builtin.command: update-grub
-  when: node_kernel_grub is changed or node_kernel_install is changed
-  changed_when: true
-
-- name: Read the GRUB menu entries
+# The generated default, not this run's changes, decides whether update-grub
+# runs: a run that failed between the drop-in and update-grub is caught up.
+- name: Read the generated GRUB configuration
   ansible.builtin.slurp:
     src: /boot/grub/grub.cfg
   register: node_kernel_grub_cfg
-  when: not (ansible_check_mode and (node_kernel_grub is changed or node_kernel_install is changed))
 
-- name: The GRUB default entry exists
+- name: Compare the generated GRUB default with the pin
+  ansible.builtin.set_fact:
+    node_kernel_regen_needed: "{{ ('set default=\"' ~ node_kernel_grub_entry ~ '\"') not in (node_kernel_grub_cfg.content | b64decode) }}"
+
+- name: Regenerate the GRUB configuration
+  ansible.builtin.command: update-grub
+  when: node_kernel_install is changed or node_kernel_regen_needed | bool
+  changed_when: true
+  register: node_kernel_update_grub
+
+- name: Read the GRUB configuration again (regenerated or not)
+  ansible.builtin.slurp:
+    src: /boot/grub/grub.cfg
+  register: node_kernel_grub_cfg_new
+
+# GRUB_DEFAULT "<submenu>><entry>": the default line must be it, and the entry
+# must exist inside that submenu (templates/grub_default_check.j2). An unknown
+# default makes GRUB boot its first entry, the newest kernel.
+- name: The GRUB default points at the pinned kernel
   ansible.builtin.assert:
-    that:
-      - ("'" ~ node_kernel_grub_entry.split('>') | last ~ "'") in (node_kernel_grub_cfg.content | b64decode)
+    that: grub_problems | length == 0
     fail_msg: >-
-      /boot/grub/grub.cfg has no entry '{{ node_kernel_grub_entry.split('>') | last }}':
-      GRUB would boot its first entry, the newest kernel. Check node_kernel_grub_entry
-      against `grep -E "menuentry|submenu" /boot/grub/grub.cfg`.
-  when: node_kernel_grub_cfg is not skipped
-
-- name: Read the running kernel
-  ansible.builtin.command: uname -r
-  register: node_kernel_running
-  changed_when: false
-  check_mode: false
-
-- name: Reboot on the pinned kernel
-  ansible.builtin.reboot:
-    reboot_timeout: 600
-    msg: "Reboot on the pinned kernel {{ node_kernel_version }} (Ansible, role k8s_node)"
-  throttle: 1
-  when:
-    - node_kernel_running.stdout != node_kernel_version
-    - node_kernel_reboot | bool
-
-- name: Read the running kernel after the reboot
-  ansible.builtin.command: uname -r
-  register: node_kernel_after
-  changed_when: false
-  check_mode: false
-  when:
-    - node_kernel_running.stdout != node_kernel_version
-    - node_kernel_reboot | bool
-
-- name: The machine runs the pinned kernel after the reboot
-  ansible.builtin.assert:
-    that: node_kernel_after.stdout == node_kernel_version
-    fail_msg: "{{ inventory_hostname }} rebooted on {{ node_kernel_after.stdout }}, not {{ node_kernel_version }}."
-  when: node_kernel_after is not skipped
-
-- name: Report a machine still running another kernel
-  ansible.builtin.debug:
-    msg: >-
-      {{ inventory_hostname }} runs {{ node_kernel_running.stdout }}; it boots
-      {{ node_kernel_version }} on its next reboot. Reboot it now with
-      -e node_kernel_reboot=true (--limit this machine), or by hand.
-  when:
-    - node_kernel_running.stdout != node_kernel_version
-    - not node_kernel_reboot | bool
+      /boot/grub/grub.cfg would not boot '{{ node_kernel_grub_entry }}': {{ grub_problems | join('; ') }}.
+      GRUB falls back to its first entry, the newest kernel. Compare node_kernel_grub_entry with
+      `grep -E "set default|menuentry|submenu" /boot/grub/grub.cfg`.
+  vars:
+    grub_cfg: "{{ node_kernel_grub_cfg_new.content | b64decode }}"
+    entry: "{{ node_kernel_grub_entry }}"
+    grub_problems: "{{ lookup('ansible.builtin.template', 'grub_default_check.j2') | from_json }}"
+  # A check run only simulates the drop-in and update-grub: the file read is the old one.
+  when: not (ansible_check_mode and (node_kernel_grub is changed or node_kernel_install is changed or node_kernel_regen_needed | bool))

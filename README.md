@@ -731,14 +731,22 @@ ansible-playbook playbooks/site.yml --limit '<org>_argocd:<org>_instances' --tag
   -e node_kernel_reboot=true   # reboots, one machine at a time, those not on the pin
 ```
 
+The reboot runs at the end of the role, once the graceful shutdown below is active. Every run
+checks the generated `grub.cfg` (default line, entry inside its submenu) and re-runs `update-grub`
+until it boots the pin, so a run that failed half-way is caught up.
+
 To move the pin: set the new version, run phase 1 with the reboot on dev only, check
-`playbooks/verify.yml` and Deploiment's `scripts/verify.sh`, then the other machines. The holds
-stay: release them by hand (`apt-mark unhold`) if the pin is ever emptied.
+`playbooks/verify.yml` and Deploiment's `scripts/verify.sh`, then the other machines. To retire it,
+set `node_kernel_version: ""`: phase 1 removes the GRUB drop-in and regenerates `grub.cfg`, but the
+holds stay, release them by hand (`apt-mark unhold <packages>`, list with `apt-mark showhold`).
 
 The kubelet also stops the pods before the machine shuts down (`kubelet.conf.d/20-shutdown.conf`,
 `shutdownGracePeriod` 60 s, of which 20 s for critical pods), so Postgres writes its shutdown
-checkpoint instead of replaying its WAL at the next boot. `playbooks/verify.yml` reports the gaps
-`kernel-version` and `kubelet-shutdown-grace`.
+checkpoint instead of replaying its WAL at the next boot. logind must let it wait that long: the
+drop-in of `unattended-upgrades` caps shutdown inhibitors at 30 s and sorts after the kubelet's own,
+so the role replaces it with a file of the same name in `/etc/systemd/logind.conf.d/`.
+`playbooks/verify.yml` reports the gaps `kernel-version`, `kubelet-shutdown-grace` and
+`logind-inhibit-delay` (effective value read from logind).
 
 ## Upgrading k3s and Argo CD
 

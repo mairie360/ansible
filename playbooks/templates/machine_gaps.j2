@@ -41,4 +41,7 @@
 {%- if expected_shutdown_grace | default('') | length > 0 and s.get('kubelet_shutdown_grace', '') != expected_shutdown_grace -%}
 {%-   set ns.gaps = ns.gaps + [{'id': 'kubelet-shutdown-grace', 'message': 'kubelet shutdownGracePeriod is ' ~ (s.get('kubelet_shutdown_grace') or 'unset') ~ ', ' ~ expected_shutdown_grace ~ ' expected: pods are killed without a clean stop when the machine shuts down'}] -%}
 {%- endif -%}
+{%- if expected_shutdown_grace | default('') | length > 0 and (s.get('logind_inhibit_delay_usec') or '0') | int < (expected_shutdown_grace | regex_replace('s$', '') | int) * 1000000 -%}
+{%-   set ns.gaps = ns.gaps + [{'id': 'logind-inhibit-delay', 'message': 'logind lets a shutdown inhibitor wait ' ~ ((s.get('logind_inhibit_delay_usec') or '0') | int // 1000000) ~ ' s, less than the kubelet shutdown grace ' ~ expected_shutdown_grace ~ ': the pods are cut short (unattended-upgrades drop-in not overridden?)'}] -%}
+{%- endif -%}
 {{ ns.gaps | to_json }}

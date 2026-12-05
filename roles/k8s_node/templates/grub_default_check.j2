@@ -1,0 +1,19 @@
+{#- Does a generated grub.cfg boot the pinned kernel by default? Rendered by tasks/kernel.yml,
+    pinned by tests/mair_1366_kernel_pin_test.yml. Inputs: grub_cfg (text of /boot/grub/grub.cfg),
+    entry (GRUB_DEFAULT, "<submenu>><entry>" or "<entry>"). Output: JSON list of problems, empty when
+    the default line is the entry and the entry exists inside that submenu. -#}
+{%- set problems = [] -%}
+{%- set parts = entry.split('>') -%}
+{%- if ('set default="' ~ entry ~ '"') not in grub_cfg -%}
+{%-   set _ = problems.append('the default is not set to "' ~ entry ~ '"') -%}
+{%- endif -%}
+{%- set ns = namespace(at=0) -%}
+{%- for submenu in parts[:-1] -%}
+{%-   if ns.at >= 0 -%}{%- set ns.at = grub_cfg.find("submenu '" ~ submenu ~ "'", ns.at) -%}{%- endif -%}
+{%- endfor -%}
+{%- if ns.at < 0 -%}
+{%-   set _ = problems.append("no submenu '" ~ parts[:-1] | join("' > '") ~ "'") -%}
+{%- elif grub_cfg.find("menuentry '" ~ parts[-1] ~ "'", ns.at) < 0 -%}
+{%-   set _ = problems.append("no entry '" ~ parts[-1] ~ "'" ~ (" in that submenu" if parts | length > 1 else "")) -%}
+{%- endif -%}
+{{ problems | to_json }}

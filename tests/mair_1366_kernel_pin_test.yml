@@ -1,0 +1,64 @@
+---
+# MAIR-1366: the GRUB default check of role k8s_node (templates/grub_default_check.j2), on
+# localhost, no machine touched:
+#
+#   ansible-playbook tests/mair_1366_kernel_pin_test.yml
+#
+# An unknown GRUB_DEFAULT makes GRUB boot its first entry, the newest kernel (7.0.0-44, which
+# breaks Postgres 18): the check must refuse a wrong default line, a missing entry, and an entry
+# that only exists under another submenu.
+- name: GRUB default check of the kernel pin
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    entry: "Advanced options for Ubuntu>Ubuntu, with Linux 7.0.0-38-generic"
+    template: ../roles/k8s_node/templates/grub_default_check.j2
+    # Shape of the grub.cfg of dev (Ubuntu 26.04, both kernels installed), after update-grub.
+    pinned_cfg: |
+      if [ "${next_entry}" ] ; then
+         set default="${next_entry}"
+      else
+         set default="Advanced options for Ubuntu>Ubuntu, with Linux 7.0.0-38-generic"
+      fi
+      menuentry 'Ubuntu' --class ubuntu $menuentry_id_option 'gnulinux-simple-x' {
+      }
+      submenu 'Advanced options for Ubuntu' $menuentry_id_option 'gnulinux-advanced-x' {
+      	menuentry 'Ubuntu, with Linux 7.0.0-44-generic' --class ubuntu {
+      	}
+      	menuentry 'Ubuntu, with Linux 7.0.0-38-generic' --class ubuntu {
+      	}
+      }
+  tasks:
+    - name: Render the check on several grub.cfg
+      ansible.builtin.set_fact:
+        "{{ item.name }}": "{{ lookup('ansible.builtin.template', template, template_vars={'grub_cfg': item.cfg, 'entry': item.entry | default(entry)}) | from_json }}"
+      loop:
+        - { name: pinned, cfg: "{{ pinned_cfg }}" }
+        # Drop-in written, update-grub never ran (failed run): the default is still 0.
+        - { name: not_regenerated, cfg: "{{ pinned_cfg | replace('Advanced options for Ubuntu>Ubuntu, with Linux 7.0.0-38-generic\"', '0\"') }}" }
+        # Pinned kernel removed (autoremove): only its recovery entry would remain, if anything.
+        - name: entry_missing
+          cfg: "{{ pinned_cfg | replace(\"7.0.0-38-generic' --class\", \"7.0.0-38-generic (recovery mode)' --class\") }}"
+        # Leaf exists, but under another submenu than GRUB_DEFAULT names.
+        - name: wrong_submenu
+          entry: "Wrong submenu>Ubuntu, with Linux 7.0.0-38-generic"
+          cfg: "{{ pinned_cfg | replace('Advanced options for Ubuntu>', 'Wrong submenu>') }}"
+        # Top-level entry (no submenu) is accepted.
+        - name: top_level
+          entry: "Ubuntu"
+          cfg: "{{ pinned_cfg | replace('Advanced options for Ubuntu>Ubuntu, with Linux 7.0.0-38-generic\"', 'Ubuntu\"') }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Check the verdicts
+      ansible.builtin.assert:
+        that:
+          - pinned == []
+          - top_level == []
+          - not_regenerated | length == 1 and not_regenerated[0] is search('default is not set')
+          - entry_missing | length == 1 and entry_missing[0] is search('no entry')
+          - wrong_submenu | length == 1 and wrong_submenu[0] is search("no submenu 'Wrong submenu'")
+        fail_msg: >-
+          pinned={{ pinned }} top_level={{ top_level }} not_regenerated={{ not_regenerated }}
+          entry_missing={{ entry_missing }} wrong_submenu={{ wrong_submenu }}
