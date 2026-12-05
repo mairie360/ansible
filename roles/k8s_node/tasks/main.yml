@@ -13,6 +13,18 @@
     update_cache: true
     cache_valid_time: 3600
 
+# Kernel pin (tasks/kernel.yml): the machines boot node_kernel_version.
+- name: Pin the kernel
+  ansible.builtin.include_tasks: kernel.yml
+  when: node_kernel_version | length > 0
+
+- name: Remove the GRUB kernel pin when node_kernel_version is empty
+  ansible.builtin.file:
+    path: /etc/default/grub.d/99-kernel-pin.cfg
+    state: absent
+  when: node_kernel_version | length == 0
+  notify: Regenerate the GRUB configuration
+
 # The packages of the tasks below. A check run only simulates this install, so
 # the tasks that need these packages are skipped when it reports a change (and
 # only then: a missing curl does not hide a firewall or jail drift).
@@ -260,6 +272,45 @@
   when: node_swap_size_mb | int == 0
   notify: Redémarrer k3s
 
+# Graceful node shutdown: when the machine powers off or reboots, the kubelet
+# (through a systemd inhibitor lock) stops the pods first, as a drain would.
+# Without it Postgres is killed without a checkpoint and replays its WAL at
+# the next boot. Critical pods (system-node-critical / system-cluster-critical)
+# get the last node_shutdown_grace_critical_seconds, the others the rest.
+- name: Write the kubelet graceful shutdown drop-in
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/kubelet.conf.d/20-shutdown.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (role k8s_node): stop the pods before the machine shuts down.
+      apiVersion: kubelet.config.k8s.io/v1beta1
+      kind: KubeletConfiguration
+      shutdownGracePeriod: {{ node_shutdown_grace_seconds }}s
+      shutdownGracePeriodCriticalPods: {{ node_shutdown_grace_critical_seconds }}s
+  notify: Redémarrer k3s
+
+# logind caps how long an inhibitor may delay the shutdown. The kubelet
+# raises it in /etc/systemd/logind.conf.d/99-kubelet.conf, but the drop-in of
+# unattended-upgrades (installed above) sorts after it and sets 30 s, which
+# would cut the kubelet's grace in half. A file of the same name in /etc
+# replaces the packaged one (Kubernetes docs, "Graceful node shutdown").
+- name: Create the logind drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Let logind wait for the kubelet's whole shutdown grace
+  ansible.builtin.copy:
+    dest: /etc/systemd/logind.conf.d/unattended-upgrades-logind-maxdelay.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (role k8s_node): replaces the unattended-upgrades
+      # drop-in (30 s) so the kubelet's graceful shutdown gets its full time.
+      [Login]
+      InhibitDelayMaxSec={{ node_shutdown_grace_seconds }}
+  notify: Reload logind
+
 - name: Write the k3s configuration
   ansible.builtin.copy:
     dest: /etc/rancher/k3s/config.yaml
@@ -291,7 +342,7 @@
         # of the group cannot reach this API server without a TLS error.
         - "{{ wg_ip }}"
         - "{{ inventory_hostname }}"
-      # Kubelet configuration drop-ins (swap, see the tasks above).
+      # Kubelet configuration drop-ins (swap, graceful shutdown, see the tasks above).
       kubelet-arg:
         - "config-dir=/etc/rancher/k3s/kubelet.conf.d"
   notify: Redémarrer k3s
@@ -377,3 +428,12 @@
 
 - name: Install the CNI (Cilium) and Hubble
   ansible.builtin.include_tasks: cilium.yml
+
+# --- Kernel reboot -------------------------------------------------------------
+# Last: the graceful shutdown above is active when the machine reboots.
+- name: Apply the logind and kubelet changes before any reboot
+  ansible.builtin.meta: flush_handlers
+
+- name: Reboot on the pinned kernel if asked
+  ansible.builtin.include_tasks: kernel_reboot.yml
+  when: node_kernel_version | length > 0

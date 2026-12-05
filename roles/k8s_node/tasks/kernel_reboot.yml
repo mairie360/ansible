@@ -1,0 +1,46 @@
+---
+# Reboot on the pinned kernel (tasks/kernel.yml), only with
+# -e node_kernel_reboot=true, one machine at a time. Runs at the end of the
+# role: the kubelet's graceful shutdown and logind's inhibitor delay are in
+# place, so the pods (Postgres first of all) stop cleanly before the reboot.
+
+- name: Read the running kernel
+  ansible.builtin.command: uname -r
+  register: node_kernel_running
+  changed_when: false
+  check_mode: false
+
+- name: Reboot on the pinned kernel
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+    msg: "Reboot on the pinned kernel {{ node_kernel_version }} (Ansible, role k8s_node)"
+  throttle: 1
+  when:
+    - node_kernel_running.stdout != node_kernel_version
+    - node_kernel_reboot | bool
+
+# Skipped in check mode: no reboot happened, the kernel is still the old one.
+- name: Read the running kernel after the reboot
+  ansible.builtin.command: uname -r
+  register: node_kernel_after
+  changed_when: false
+  when:
+    - node_kernel_running.stdout != node_kernel_version
+    - node_kernel_reboot | bool
+    - not ansible_check_mode
+
+- name: The machine runs the pinned kernel after the reboot
+  ansible.builtin.assert:
+    that: node_kernel_after.stdout == node_kernel_version
+    fail_msg: "{{ inventory_hostname }} rebooted on {{ node_kernel_after.stdout }}, not {{ node_kernel_version }}."
+  when: node_kernel_after is not skipped
+
+- name: Report a machine still running another kernel
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} runs {{ node_kernel_running.stdout }}; it boots
+      {{ node_kernel_version }} on its next reboot. Reboot it now with
+      -e node_kernel_reboot=true (--limit this machine), or by hand.
+  when:
+    - node_kernel_running.stdout != node_kernel_version
+    - not node_kernel_reboot | bool

@@ -137,6 +137,9 @@ No playbook or role change:
   `kubeseal_version`, `github_runner_version`) live in `inventory/group_vars/all.yml` and move
   through a PR. k3s upgrades one minor at a time and one machine at a time (README, "Upgrading k3s
   and Argo CD").
+- `node_kernel_version` (`group_vars/all.yml`) pins the kernel every machine boots (GRUB + apt holds):
+  `7.0.0-44-generic` breaks Postgres 18. The role never reboots unless `-e node_kernel_reboot=true`;
+  verify.yml reports `kernel-version` meanwhile (README, "Kernel pin and graceful shutdown").
 - `ingress_controller` (`nginx` by default) becomes the `mairie360.fr/ingress` cluster label in
   phase 3; switch a machine with the host var + `--tags labels`, together with
   `global.ingressController` in its Deploiment values (Deploiment ADR 0001).

@@ -130,7 +130,7 @@ jobs:
 
   machine-checks:
     # MAIR-242: the rules of verify.yml's machine checks (UFW, WireGuard, k3s, Cilium,
-    # fail2ban, swap) and the Argo CD install task's idempotence.
+    # fail2ban, swap, kernel, kubelet shutdown) and the Argo CD install task's idempotence.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -138,6 +138,8 @@ jobs:
         run: pipx install ansible-core==2.20.7
       - name: Render the machine gaps
         run: ansible-playbook tests/machine_gaps_test.yml
+      - name: Check the GRUB default of the kernel pin
+        run: ansible-playbook tests/mair_1366_kernel_pin_test.yml
       - name: Collect the public UFW profiles
         run: bash tests/ufw_public_profiles_test.sh
       - name: Install PyYAML

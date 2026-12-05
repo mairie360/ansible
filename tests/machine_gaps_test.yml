@@ -15,6 +15,8 @@
     expected_swap_mb: 2048
     expected_wg_peers: 2
     max_handshake_age: 600
+    expected_kernel: "7.0.0-38-generic"
+    expected_shutdown_grace: "60s"
     healthy_state:
       - [ufw_status, active]
       - [ufw_default_incoming, deny]
@@ -26,6 +28,9 @@
       - [fail2ban, active]
       - [fail2ban_sshd_jail, "1"]
       - [swap_total_mb, "2047"]
+      - [kernel, "7.0.0-38-generic"]
+      - [kubelet_shutdown_grace, "60s"]
+      - [logind_inhibit_delay_usec, "60000000"]
     degraded_state:
       - [ufw_status, inactive]
       - [ufw_default_incoming, allow]
@@ -37,6 +42,11 @@
       - [cilium_version, "1.19.0"]
       - [fail2ban, inactive]
       - [swap_total_mb, "0"]
+      # MAIR-1366: dev booted 7.0.0-44 (Postgres 18 hangs there), without the kubelet graceful shutdown.
+      - [kernel, "7.0.0-44-generic"]
+      - [kubelet_shutdown_grace, ""]
+      # unattended-upgrades' logind drop-in caps the kubelet's grace at 30 s.
+      - [logind_inhibit_delay_usec, "30000000"]
   tasks:
     - name: Healthy machine
       ansible.builtin.set_fact:
@@ -84,3 +94,20 @@
           - "'wireguard-peers' in other | map(attribute='id')"
           - "'fail2ban-no-sshd-jail' in other | map(attribute='id')"
           - "'swap-enabled' in other | map(attribute='id')"
+          - "'kernel-version' in degraded | map(attribute='id')"
+          - "'kubelet-shutdown-grace' in degraded | map(attribute='id')"
+          - "'logind-inhibit-delay' in degraded | map(attribute='id')"
+
+    - name: "MAIR-1366: no kernel gap when node_kernel_version is empty, shutdown grace compared as written"
+      ansible.builtin.set_fact:
+        unpinned: "{{ lookup('ansible.builtin.template', '../playbooks/templates/machine_gaps.j2') | from_json }}"
+      vars:
+        expected_kernel: ""
+        expected_shutdown_grace: "90s"
+        state: "{{ healthy_state | rejectattr(0, 'equalto', 'kernel') | list + [['kernel', '7.0.0-44-generic']] }}"
+
+    - name: "MAIR-1366: check the unpinned machine"
+      ansible.builtin.assert:
+        that:
+          - "'kernel-version' not in unpinned | map(attribute='id')"
+          - "unpinned | map(attribute='id') | list == ['kubelet-shutdown-grace', 'logind-inhibit-delay']"
