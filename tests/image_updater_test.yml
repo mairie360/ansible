@@ -91,6 +91,23 @@
         images: "{{ refs | map(attribute='imageName') | list }}"
         helm_tags: "{{ refs | map(attribute='manifestTargets.helm.tag') | list }}"
 
+    - name: "MAIR-1240: the merged platform's images are tracked under their instance keys"
+      ansible.builtin.assert:
+        that:
+          - "'ghcr.io/mairie360/auth-api' in images"
+          - "'ghcr.io/mairie360/mairie360-api' in images"
+          - "'ghcr.io/mairie360/bff-mairie360' in images"
+          - "'ghcr.io/mairie360/mairie360-front' in images"
+          - "'APIs.instances.auth-api.image.tag' in helm_tags"
+          - "'APIs.instances.mairie360-api.image.tag' in helm_tags"
+          - "'BFFs.instances.mairie360-bff.image.tag' in helm_tags"
+          - "'Fronts.instances.mairie360-front.image.tag' in helm_tags"
+        fail_msg: "{{ helm_tags | join(', ') }}"
+      vars:
+        refs: "{{ updaters | map(attribute='spec.applicationRefs') | flatten | map(attribute='images') | flatten }}"
+        images: "{{ refs | map(attribute='imageName') | list }}"
+        helm_tags: "{{ refs | map(attribute='manifestTargets.helm.tag') | list }}"
+
     - name: The ApplicationSet reads images.yaml after values.yaml, before the secrets
       ansible.builtin.assert:
         that: files[1:] == ['values.yaml', 'images.yaml', 'secrets.yaml']
