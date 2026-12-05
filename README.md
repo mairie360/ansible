@@ -717,6 +717,29 @@ Do `dev` first. Pinned versions: `cilium_version`, `cilium_cli_version`,
 `hubble_cli_version` in `inventory/group_vars/all.yml` (see "Upgrading k3s and
 Argo CD" for `k3s_version` / `argocd_version`).
 
+## Kernel pin and graceful shutdown
+
+Every machine boots the kernel of `node_kernel_version` (`inventory/group_vars/all.yml`). On
+`7.0.0-44-generic`, Postgres 18 never finishes its crash recovery and hangs its connections, while
+`7.0.0-38-generic` runs it fine (dev, 2026-12-05). Role `k8s_node` (`tasks/kernel.yml`) installs
+the pinned kernel, makes GRUB boot it (`/etc/default/grub.d/99-kernel-pin.cfg`), and holds the
+kernel meta-packages and the pinned packages: unattended-upgrades then neither installs a newer
+kernel nor removes the pinned one. A machine running another kernel is only rebooted on request:
+
+```bash
+ansible-playbook playbooks/site.yml --limit '<org>_argocd:<org>_instances' --tags phase1 \
+  -e node_kernel_reboot=true   # reboots, one machine at a time, those not on the pin
+```
+
+To move the pin: set the new version, run phase 1 with the reboot on dev only, check
+`playbooks/verify.yml` and Deploiment's `scripts/verify.sh`, then the other machines. The holds
+stay: release them by hand (`apt-mark unhold`) if the pin is ever emptied.
+
+The kubelet also stops the pods before the machine shuts down (`kubelet.conf.d/20-shutdown.conf`,
+`shutdownGracePeriod` 60 s, of which 20 s for critical pods), so Postgres writes its shutdown
+checkpoint instead of replaying its WAL at the next boot. `playbooks/verify.yml` reports the gaps
+`kernel-version` and `kubelet-shutdown-grace`.
+
 ## Upgrading k3s and Argo CD
 
 Versions are pinned in `inventory/group_vars/all.yml` and bumped through a PR:

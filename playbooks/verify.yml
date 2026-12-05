@@ -203,7 +203,7 @@
 # play below.
 # =============================================================================
 
-- name: "State of the machines (firewall, WireGuard, k3s, Cilium, fail2ban, swap)"
+- name: "State of the machines (firewall, WireGuard, k3s, Cilium, fail2ban, swap, kernel, kubelet shutdown)"
   hosts: "*_argocd:*_instances"
   become: true
   gather_facts: false
@@ -230,6 +230,8 @@
           echo "fail2ban=$(systemctl is-active fail2ban 2>/dev/null || true)"
           echo "fail2ban_sshd_jail=$(fail2ban-client status 2>/dev/null | grep -c sshd || true)"
           echo "swap_total_mb=$(awk '/^SwapTotal:/{print int($2/1024)}' /proc/meminfo)"
+          echo "kernel=$(uname -r)"
+          echo "kubelet_shutdown_grace=$(awk '/^shutdownGracePeriod:/{print $2}' /etc/rancher/k3s/kubelet.conf.d/20-shutdown.conf 2>/dev/null)"
       args:
         executable: /bin/bash
       environment:
@@ -252,6 +254,10 @@
         expected_k3s_version: "{{ k3s_version }}"
         expected_cilium_version: "{{ cilium_version }}"
         expected_swap_mb: "{{ node_swap_size_mb | default(2048) }}"
+        # Same pins as role k8s_node: node_kernel_version (group_vars/all.yml, "" = not pinned) and the
+        # default of node_shutdown_grace_seconds (roles/k8s_node/defaults/main.yml). Keep both in step.
+        expected_kernel: "{{ node_kernel_version | default('') }}"
+        expected_shutdown_grace: "{{ (node_shutdown_grace_seconds | default(60)) ~ 's' }}"
         # The Argo CD machine is the WireGuard server (one peer per other machine of the group),
         # an instance has the Argo CD machine as its only peer.
         expected_wg_peers: >-

@@ -13,6 +13,11 @@
     update_cache: true
     cache_valid_time: 3600
 
+# Kernel pin (tasks/kernel.yml): the machines boot node_kernel_version.
+- name: Pin the kernel
+  ansible.builtin.include_tasks: kernel.yml
+  when: node_kernel_version | length > 0
+
 # The packages of the tasks below. A check run only simulates this install, so
 # the tasks that need these packages are skipped when it reports a change (and
 # only then: a missing curl does not hide a firewall or jail drift).
@@ -260,6 +265,23 @@
   when: node_swap_size_mb | int == 0
   notify: Redémarrer k3s
 
+# Graceful node shutdown: when the machine powers off or reboots, the kubelet
+# (through a systemd inhibitor lock) stops the pods first, as a drain would.
+# Without it Postgres is killed without a checkpoint and replays its WAL at
+# the next boot. Critical pods (system-node-critical / system-cluster-critical)
+# get the last node_shutdown_grace_critical_seconds, the others the rest.
+- name: Write the kubelet graceful shutdown drop-in
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/kubelet.conf.d/20-shutdown.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (role k8s_node): stop the pods before the machine shuts down.
+      apiVersion: kubelet.config.k8s.io/v1beta1
+      kind: KubeletConfiguration
+      shutdownGracePeriod: {{ node_shutdown_grace_seconds }}s
+      shutdownGracePeriodCriticalPods: {{ node_shutdown_grace_critical_seconds }}s
+  notify: Redémarrer k3s
+
 - name: Write the k3s configuration
   ansible.builtin.copy:
     dest: /etc/rancher/k3s/config.yaml
@@ -291,7 +313,7 @@
         # of the group cannot reach this API server without a TLS error.
         - "{{ wg_ip }}"
         - "{{ inventory_hostname }}"
-      # Kubelet configuration drop-ins (swap, see the tasks above).
+      # Kubelet configuration drop-ins (swap, graceful shutdown, see the tasks above).
       kubelet-arg:
         - "config-dir=/etc/rancher/k3s/kubelet.conf.d"
   notify: Redémarrer k3s

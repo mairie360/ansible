@@ -1,7 +1,8 @@
 {#- Machine checks of one machine (MAIR-242), rendered by playbooks/verify.yml as a YAML list of
     {id, message}. Inputs: state (pairs key=value collected on the machine) and the expectations:
     expected_public_ports (list of "port/proto" open to everyone; the state also lists the ufw_public_profiles, application profiles open to everyone, none expected), expected_k3s_version,
-    expected_cilium_version, expected_swap_mb, expected_wg_peers (0 = none expected),
+    expected_cilium_version, expected_swap_mb, expected_wg_peers (0 = none expected), expected_kernel
+    ("" = not pinned), expected_shutdown_grace (e.g. "60s"),
     max_handshake_age (seconds). -#}
 {%- set ns = namespace(gaps=[]) -%}
 {%- set s = {} -%}
@@ -33,5 +34,11 @@
 {%-   set ns.gaps = ns.gaps + [{'id': 'swap-missing', 'message': 'swap is ' ~ s.get('swap_total_mb', '0') ~ ' MiB, node_swap_size_mb is ' ~ expected_swap_mb}] -%}
 {%- elif expected_swap_mb | int == 0 and s.get('swap_total_mb', '0') | int > 0 -%}
 {%-   set ns.gaps = ns.gaps + [{'id': 'swap-enabled', 'message': 'swap is enabled (' ~ s.get('swap_total_mb') ~ ' MiB) and node_swap_size_mb is 0'}] -%}
+{%- endif -%}
+{%- if expected_kernel | default('') | length > 0 and s.get('kernel') != expected_kernel -%}
+{%-   set ns.gaps = ns.gaps + [{'id': 'kernel-version', 'message': 'the machine runs kernel ' ~ s.get('kernel', 'unknown') ~ ', the pin is ' ~ expected_kernel ~ ' (site.yml --tags phase1 -e node_kernel_reboot=true --limit this machine)'}] -%}
+{%- endif -%}
+{%- if expected_shutdown_grace | default('') | length > 0 and s.get('kubelet_shutdown_grace', '') != expected_shutdown_grace -%}
+{%-   set ns.gaps = ns.gaps + [{'id': 'kubelet-shutdown-grace', 'message': 'kubelet shutdownGracePeriod is ' ~ (s.get('kubelet_shutdown_grace') or 'unset') ~ ', ' ~ expected_shutdown_grace ~ ' expected: pods are killed without a clean stop when the machine shuts down'}] -%}
 {%- endif -%}
 {{ ns.gaps | to_json }}

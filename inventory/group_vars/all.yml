@@ -67,6 +67,14 @@ deploiment_auto_sync_envs:
 # v1.35: supported upstream until 2027-02-28, in the tested matrix of Cilium
 # 1.20 and Argo CD 3.4.
 k3s_version: "v1.35.8+k3s1"
+# Kernel every machine boots (role k8s_node, tasks/kernel.yml), its packages
+# held. 7.0.0-44-generic breaks Postgres 18 (recovery that never ends, hung
+# connections, crashed children; seen on dev on 2026-12-05) while
+# 7.0.0-38-generic runs it fine. Move it only to a kernel checked on dev first
+# (reboot dev on it, then playbooks/verify.yml and Deploiment's verify.sh).
+# "" leaves the kernel alone. playbooks/verify.yml reports a machine running
+# another kernel (gap kernel-version).
+node_kernel_version: "7.0.0-38-generic"
 # Argo CD 3.4 (supported line, tested on Kubernetes 1.32-1.35). 3.5 is left
 # for a later bump: it moves to Helm 4.
 argocd_version: "v3.4.9"
