@@ -645,8 +645,13 @@ phase 2 only shows the command that reads it on the Argo CD machine:
 sudo kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Change it after the first login (`argocd account update-password`), then
-delete `argocd-initial-admin-secret`. Run logs (`logs/`, `*.log`) are
+Change it after the first login (`argocd account update-password`): the next
+phase 2 run deletes `argocd-initial-admin-secret` (only once `admin.passwordMtime`
+of `argocd-secret` is later than that secret, so the only copy of a password
+never changed is kept). Phase 2 also empties `policy.default` of
+`argocd-rbac-cm`: an authenticated user without a line in `policy.csv` gets no
+role (admin keeps the built-in `role:admin`). `playbooks/verify.yml` reports
+`argocd-default-role` and `argocd-initial-secret` otherwise. Run logs (`logs/`, `*.log`) are
 git-ignored. Before committing a role change, run the static check:
 
 ```bash

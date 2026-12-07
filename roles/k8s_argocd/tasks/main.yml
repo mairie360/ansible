@@ -411,6 +411,48 @@
   changed_when: "'created' in imageupdaters_apply.stdout or 'configured' in imageupdaters_apply.stdout"
   when: groups[org_group ~ '_instances'] | default([]) | length > 0
 
+# --- Access control ------------------------------------------------------------
+# No role for an authenticated user by default: only the accounts the
+# policy names get one (admin keeps the built-in role:admin). An empty
+# policy.default makes a new local account or SSO user see nothing until a
+# policy.csv line grants it.
+
+- name: Give no Argo CD role by default
+  ansible.builtin.command: >-
+    kubectl -n argocd patch configmap argocd-rbac-cm --type merge
+    -p '{"data":{"policy.default":""}}'
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: argocd_rbac_patch
+  changed_when: "'no change' not in argocd_rbac_patch.stdout"
+
+# The initial admin password stays readable in argocd-initial-admin-secret
+# until someone deletes it. Delete it once the admin password was changed:
+# argocd-secret's admin.passwordMtime is then later than the initial secret.
+# Before that, deleting it would lose the only copy of the password.
+- name: Read when the admin password was last set and when the initial secret was made
+  ansible.builtin.shell: |
+    set -o pipefail
+    initial=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.metadata.creationTimestamp}' 2>/dev/null) || { echo absent; exit 0; }
+    mtime=$(kubectl -n argocd get secret argocd-secret -o jsonpath='{.data.admin\.passwordMtime}' | base64 -d)
+    echo "$(date -d "$initial" +%s) $(date -d "$mtime" +%s)"
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: argocd_admin_password_times
+  changed_when: false
+  check_mode: false
+
+- name: Delete the initial admin secret once the admin password was changed
+  ansible.builtin.command: kubectl -n argocd delete secret argocd-initial-admin-secret
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when:
+    - argocd_admin_password_times.stdout != 'absent'
+    - (argocd_admin_password_times.stdout.split()[1] | int) > (argocd_admin_password_times.stdout.split()[0] | int) + 60
+  changed_when: true
+
 # --- Output ------------------------------------------------------------------
 # The admin password is never read into a variable nor printed: it would land
 # in the terminal and in every saved run log. Only say whether the initial
@@ -432,7 +474,7 @@
             if argocd_initial_secret.rc == 0
             else 'initial secret already deleted, use the password set after the first login.' }}"
       - "  sudo kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
-      - "Then change it (argocd account update-password) and delete argocd-initial-admin-secret."
+      - "Then change it (argocd account update-password): the next phase2 run deletes argocd-initial-admin-secret."
       - "Access: no public Ingress. Argo CD holds admin rights on the instances"
       - "of the group, it is reached through the VPN:"
       - "  ssh -L 8080:localhost:8080 {{ ansible_user }}@{{ wg_ip }}"

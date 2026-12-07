@@ -87,6 +87,7 @@ python3 tests/check_image_updater_services.py         # image_updater_services v
 bash tests/mair_244_site_phase_tags_test.sh           # each phase tag selects its play only
 ansible-playbook tests/mair_1297_ssh_over_wireguard_test.yml  # team peers on the hub, public SSH rules, sshd
 ansible-playbook tests/mair_1303_k3s_secrets_encryption_test.yml  # k3s secrets encryption sequence
+ansible-playbook tests/mair_1305_argocd_rbac_test.yml  # Argo CD default role, initial secret deletion
 python3 tests/mair_1076_check_mode_guard_test.py      # static, needs PyYAML (pyyaml==6.0.3): k8s_node tasks needing ufw / fail2ban / auditd carry the check-mode guard
 bash tests/mair_244_restore_sealing_key_test.sh       # sealing key restore (PyYAML)
 bash tests/mair_677_secret_scan_test.sh               # Gitleaks rules (docker)
@@ -143,6 +144,9 @@ No playbook or role change:
   without it, `k8s_node` runs `secrets-encrypt enable` before the restart, then `rotate-keys` and a
   second restart (re-encrypts the stored Secrets): two k3s restarts, run dev first. The aescbc key
   stays on the machine (`/var/lib/rancher/k3s/server/cred`), lost with it like the datastore.
+- Argo CD (MAIR-1305): `k8s_argocd` empties `policy.default` of `argocd-rbac-cm` (no role without
+  a `policy.csv` line; `admin` keeps `role:admin`) and deletes `argocd-initial-admin-secret` once
+  the admin password was changed (`admin.passwordMtime` later than the secret), never before.
 - Pinned versions (`k3s_version`, `argocd_version`, `cilium_*`, `hubble_cli_version`,
   `kubeseal_version`, `github_runner_version`) live in `inventory/group_vars/all.yml` and move
   through a PR. k3s upgrades one minor at a time and one machine at a time (README, "Upgrading k3s

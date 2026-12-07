@@ -161,6 +161,7 @@ github_runner_verify_envs:
 # with its reason (id: reason). An empty map makes every gap fail the play.
 # Ids: auditd, sshd-password, sshd-root, public-ssh, k3s-secrets-encryption,
 # automatic-updates, disk-encryption, technical-logs, access-decision,
-# ssh-keys, wireguard-peers, argocd-accounts. Machines hosted at the mairie set
+# ssh-keys, wireguard-peers, argocd-accounts, argocd-default-role,
+# argocd-initial-secret. Machines hosted at the mairie set
 # `hosted_at_mairie: true` in the inventory (their disk must be encrypted).
 gdpr_allowed_gaps: {}
