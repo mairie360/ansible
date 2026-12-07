@@ -1,4 +1,15 @@
-# Ferme le SSH public une fois le tunnel validé. Laisser à false tant que tu
-# n'as pas confirmé pouvoir te connecter par l'IP WireGuard : sinon tu te
-# verrouilles hors de la machine.
-wireguard_close_public_ssh: false
+# Close public SSH (22) once this run reaches the machine through the tunnel,
+# i.e. its ansible_host is its wg_ip (the hub directly, an instance through
+# `ssh -J` via the hub). A run over the public address never closes it: that is
+# the bootstrap of a new machine. Set false to keep it open on purpose.
+wireguard_close_public_ssh: true
+
+# Team members allowed into the group's tunnel: one WireGuard peer each on the
+# Argo CD machine (the hub). Each one reaches the hub on its wg_ip and the
+# instances through the hub (ssh -J). Set on the <org>_argocd group of the
+# (gitignored) inventory, with a wg_ip of the group's subnet that no machine
+# uses; every key must also be in Deploiment compliance/<org>/access.yaml
+# (playbooks/verify.yml fails on any other peer).
+#   wireguard_admin_peers:
+#     - { name: jane, public_key: "<wg pubkey>", wg_ip: "10.10.0.101" }
+wireguard_admin_peers: []

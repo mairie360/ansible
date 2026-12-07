@@ -140,6 +140,8 @@ jobs:
         run: ansible-playbook tests/machine_gaps_test.yml
       - name: Check the GRUB default of the kernel pin
         run: ansible-playbook tests/mair_1366_kernel_pin_test.yml
+      - name: Check SSH over WireGuard
+        run: ansible-playbook tests/mair_1297_ssh_over_wireguard_test.yml
       - name: Collect the public UFW profiles
         run: bash tests/ufw_public_profiles_test.sh
       - name: Install PyYAML

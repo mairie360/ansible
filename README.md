@@ -839,14 +839,25 @@ deployed on the instance.
 administrator access: it is only open on `wg0`, and only to the group's
 Argo CD tunnel IP, never to the Internet.
 
-## Closing the public SSH
+## SSH through the tunnel only
 
-`k8s_node` leaves port 22 open on purpose: cutting the public SSH before the
-tunnel is validated would lock the machine out. Once the connection through the
-WireGuard IP is confirmed:
+Port 22 is never public once a machine is set up. Team members are WireGuard
+peers of the hub (`wireguard_admin_peers` on the `<org>_argocd` group of the
+inventory: name, public key, a free `wg_ip` of the group's subnet; each key also
+goes in Deploiment `compliance/<org>/access.yaml`). They reach the hub on its
+`wg_ip` and the instances through it (`ssh -J ubuntu@<hub wg_ip> ubuntu@<instance wg_ip>`).
 
-```bash
-ansible-playbook playbooks/site.yml -e wireguard_close_public_ssh=true
-```
+1. A new machine is set up over its public address (phases 1 and 1b): `k8s_node`
+   opens 22 publicly while `ansible_host` is not the machine's `wg_ip`.
+2. Once you are a peer and `ssh` over the tunnel works, set in the inventory
+   `ansible_host: <wg_ip>` (plus `ansible_ssh_common_args: "-J ubuntu@<hub wg_ip>"`
+   for an instance) and run `--tags phase1b` again: the `wireguard` role closes
+   public SSH on every machine reached through the tunnel, and `k8s_node` never
+   adds it back. `-e wireguard_close_public_ssh=false` keeps it open on purpose.
+3. Then close 22 in the security groups too (mairie360/Infra `ssh_bootstrap_cidrs`
+   empty, the default): not before step 2, or nobody gets in.
 
-The role checks that the tunnel answers before removing the rule.
+`k8s_node` also writes `/etc/ssh/sshd_config.d/00-mairie360.conf` (keys only, no
+root login); `playbooks/verify.yml` reports `public-ssh`, `sshd-password` and
+`sshd-root`, and ignores the team's peers in the handshake check (a laptop is
+not always connected).
