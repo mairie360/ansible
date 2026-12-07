@@ -86,6 +86,7 @@ ansible-playbook tests/github_runner_test.yml         # promotion runner (MAIR-3
 python3 tests/check_image_updater_services.py         # image_updater_services vs Deploiment's values
 bash tests/mair_244_site_phase_tags_test.sh           # each phase tag selects its play only
 ansible-playbook tests/mair_1297_ssh_over_wireguard_test.yml  # team peers on the hub, public SSH rules, sshd
+ansible-playbook tests/mair_1303_k3s_secrets_encryption_test.yml  # k3s secrets encryption sequence
 python3 tests/mair_1076_check_mode_guard_test.py      # static, needs PyYAML (pyyaml==6.0.3): k8s_node tasks needing ufw / fail2ban / auditd carry the check-mode guard
 bash tests/mair_244_restore_sealing_key_test.sh       # sealing key restore (PyYAML)
 bash tests/mair_677_secret_scan_test.sh               # Gitleaks rules (docker)
@@ -138,6 +139,10 @@ No playbook or role change:
   closes it on a run that came through the tunnel (`wireguard_close_public_ssh`, on by default).
   `k8s_node` writes `sshd_config.d/00-mairie360.conf` (keys only, no root). README "SSH through
   the tunnel only".
+- k3s encrypts Secrets at rest (`secrets-encryption: true`, MAIR-1303). On a cluster installed
+  without it, `k8s_node` runs `secrets-encrypt enable` before the restart, then `rotate-keys` and a
+  second restart (re-encrypts the stored Secrets): two k3s restarts, run dev first. The aescbc key
+  stays on the machine (`/var/lib/rancher/k3s/server/cred`), lost with it like the datastore.
 - Pinned versions (`k3s_version`, `argocd_version`, `cilium_*`, `hubble_cli_version`,
   `kubeseal_version`, `github_runner_version`) live in `inventory/group_vars/all.yml` and move
   through a PR. k3s upgrades one minor at a time and one machine at a time (README, "Upgrading k3s
