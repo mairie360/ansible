@@ -73,7 +73,7 @@
       vars:
         close_rule: "{{ wireguard_tasks | selectattr('name', 'equalto', 'Close public SSH') | list }}"
 
-    - name: sshd refuses passwords and root, read before the image's own files
+    - name: The sshd drop-in refuses passwords and root, read before the image's own files
       ansible.builtin.assert:
         that:
           - harden | length == 1
