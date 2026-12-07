@@ -144,6 +144,8 @@ jobs:
         run: ansible-playbook tests/mair_1297_ssh_over_wireguard_test.yml
       - name: Check k3s secrets encryption
         run: ansible-playbook tests/mair_1303_k3s_secrets_encryption_test.yml
+      - name: Check the Argo CD access control
+        run: ansible-playbook tests/mair_1305_argocd_rbac_test.yml
       - name: Collect the public UFW profiles
         run: bash tests/ufw_public_profiles_test.sh
       - name: Install PyYAML

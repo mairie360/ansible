@@ -58,4 +58,9 @@
 {%-     if extra_accounts -%}{%- set ns.gaps = ns.gaps + [{'id': 'argocd-accounts', 'message': 'Argo CD accounts not in access.yaml: ' ~ (extra_accounts | join(', '))}] -%}{%- endif -%}
 {%-   endif -%}
 {%- endif -%}
+{%- if argocd_rbac is defined and argocd_rbac.stdout_lines is defined -%}
+{%-   set rbac = dict(argocd_rbac.stdout_lines | select('search', '=') | map('split', '=', 1) | list) -%}
+{%-   if rbac.get('policy_default', '') | trim != '' -%}{%- set ns.gaps = ns.gaps + [{'id': 'argocd-default-role', 'message': 'Argo CD gives every authenticated user ' ~ rbac.policy_default ~ ' (argocd-rbac-cm policy.default)'}] -%}{%- endif -%}
+{%-   if rbac.get('initial_secret') == 'present' -%}{%- set ns.gaps = ns.gaps + [{'id': 'argocd-initial-secret', 'message': 'argocd-initial-admin-secret still holds the initial admin password'}] -%}{%- endif -%}
+{%- endif -%}
 {{ ns.gaps | to_yaml }}
