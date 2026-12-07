@@ -1,0 +1,87 @@
+---
+# MAIR-1297: SSH only through the WireGuard tunnel, on localhost, no machine touched:
+#
+#   ansible-playbook tests/mair_1297_ssh_over_wireguard_test.yml
+#
+# The team members of wireguard_admin_peers become peers of the hub (never of an instance),
+# public SSH is closed only on a run that came through the tunnel and never added back after,
+# and sshd refuses passwords and root.
+- name: SSH over WireGuard
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    template: ../roles/wireguard/templates/wg0.conf.j2
+    org_id: mairie360
+    org_group: mairie360
+    wg_port: 51820
+    wg_private_key: "cHJpdmF0ZQ=="
+    fake_groups:
+      mairie360_argocd: [hub]
+      mairie360_instances: [dev]
+    fake_hostvars:
+      hub: { wg_ip: 10.10.0.1, wg_public_key: "aHViLWtleQ==", ansible_host: 192.0.2.1 }
+      dev: { wg_ip: 10.10.0.11, wg_public_key: "ZGV2LWtleQ==", ansible_host: 10.10.0.11 }
+    team:
+      - { name: jane, public_key: "amFuZS1rZXk=", wg_ip: 10.10.0.101 }
+    k8s_node_tasks: "{{ lookup('ansible.builtin.file', '../roles/k8s_node/tasks/main.yml') | from_yaml }}"
+    wireguard_tasks: "{{ lookup('ansible.builtin.file', '../roles/wireguard/tasks/main.yml') | from_yaml }}"
+  tasks:
+    - name: Render wg0.conf of the hub and of an instance
+      ansible.builtin.set_fact:
+        hub_conf: >-
+          {{ lookup('ansible.builtin.template', template, template_vars={'inventory_hostname': 'hub', 'wg_ip': '10.10.0.1',
+             'groups': fake_groups, 'hostvars': fake_hostvars, 'wireguard_admin_peers': team}) }}
+        dev_conf: >-
+          {{ lookup('ansible.builtin.template', template, template_vars={'inventory_hostname': 'dev', 'wg_ip': '10.10.0.11',
+             'groups': fake_groups, 'hostvars': fake_hostvars, 'wireguard_admin_peers': team}) }}
+
+    - name: The team member is a peer of the hub only
+      ansible.builtin.assert:
+        that:
+          - "'PublicKey = amFuZS1rZXk=' in hub_conf"
+          - "'AllowedIPs = 10.10.0.101/32' in hub_conf"
+          - "'PublicKey = ZGV2LWtleQ==' in hub_conf"
+          - "'amFuZS1rZXk=' not in dev_conf"
+          - dev_conf | regex_findall('\\[Peer\\]') | length == 1
+        fail_msg: "hub={{ hub_conf }} dev={{ dev_conf }}"
+
+    - name: Public SSH is opened only while the machine is reached over its public address
+      ansible.builtin.assert:
+        that:
+          - open_rule | length == 1
+          - "\"ansible_host != wg_ip | default('')\" in open_rule[0].when"
+        fail_msg: "{{ open_rule | to_json }}"
+      vars:
+        # Every public (not wg0) rule of k8s_node on 22 (the module name has dots: no selectattr).
+        open_rule: >-
+          {%- set ns = namespace(rules=[]) -%}
+          {%- for t in k8s_node_tasks -%}
+          {%-   set u = t.get('community.general.ufw', {}) -%}
+          {%-   if u.get('port') == '22' and 'interface' not in u -%}{%- set ns.rules = ns.rules + [t] -%}{%- endif -%}
+          {%- endfor -%}
+          {{ ns.rules }}
+
+    - name: Public SSH is closed only on a run through the tunnel, on by default
+      ansible.builtin.assert:
+        that:
+          - close_rule | length == 1
+          - close_rule[0]['community.general.ufw'].delete
+          - "'ansible_host == wg_ip' in close_rule[0].when"
+          - (lookup('ansible.builtin.file', '../roles/wireguard/defaults/main.yml') | from_yaml).wireguard_close_public_ssh
+        fail_msg: "{{ close_rule | to_json }}"
+      vars:
+        close_rule: "{{ wireguard_tasks | selectattr('name', 'equalto', 'Close public SSH') | list }}"
+
+    - name: The sshd drop-in refuses passwords and root, read before the image's own files
+      ansible.builtin.assert:
+        that:
+          - harden | length == 1
+          - harden[0]['ansible.builtin.copy'].dest == '/etc/ssh/sshd_config.d/00-mairie360.conf'
+          - "'PasswordAuthentication no' in harden[0]['ansible.builtin.copy'].content"
+          - "'KbdInteractiveAuthentication no' in harden[0]['ansible.builtin.copy'].content"
+          - "'PermitRootLogin no' in harden[0]['ansible.builtin.copy'].content"
+          - harden[0].notify == 'Reload sshd'
+        fail_msg: "{{ harden | to_json }}"
+      vars:
+        harden: "{{ k8s_node_tasks | selectattr('name', 'equalto', 'Harden sshd') | list }}"

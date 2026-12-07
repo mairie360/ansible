@@ -224,7 +224,12 @@
           # Application profiles open to everyone ("Samba ALLOW Anywhere", "Nginx Full ALLOW Anywhere # note"): no port number to compare.
           echo "ufw_public_profiles=$(ufw status | sed -nE 's/^(.*[^ ]) +ALLOW +Anywhere( +#.*)? *$/\1/p' | awk '$0 !~ /^[0-9]/ && $0 !~ / on /' | sort -u | paste -sd, -)"
           now=$(date +%s)
-          wg show wg0 latest-handshakes 2>/dev/null | while read -r _ ts; do echo "wg_handshake_age=$((now - ts))"; done
+          # Machines only: a team laptop (wireguard_admin_peers) is not always connected.
+          team_keys="{{ (wireguard_admin_peers | default([]) | map(attribute='public_key') | join(' ')) if inventory_hostname in groups[org_group ~ '_argocd'] else '' }}"
+          wg show wg0 latest-handshakes 2>/dev/null | while read -r key ts; do
+            case " $team_keys " in *" $key "*) continue ;; esac
+            echo "wg_handshake_age=$((now - ts))"
+          done
           echo "k3s_version=$(k3s --version 2>/dev/null | awk 'NR==1{print $3}')"
           echo "cilium_version=$(kubectl -n kube-system get daemonset cilium -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null | sed -E 's/.*:v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
           echo "fail2ban=$(systemctl is-active fail2ban 2>/dev/null || true)"
@@ -246,11 +251,12 @@
         machine_gaps: "{{ lookup('ansible.builtin.template', 'machine_gaps.j2') | from_json }}"
       vars:
         state: "{{ machine_state.stdout_lines | map('split', '=', 1) | list }}"
-        # 22 stays open to everyone until wireguard_close_public_ssh is set; WireGuard's own port
+        # 22 stays open to everyone until a run reaches the machine through the tunnel
+        # (ansible_host = wg_ip, role wireguard); WireGuard's own port
         # only exists on the Argo CD machine.
         expected_public_ports: >-
           {{ ((node_public_ports | map('regex_replace', '$', '/tcp') | list)
-              + ([] if wireguard_close_public_ssh | default(false) | bool else ['22/tcp'])
+              + ([] if (wireguard_close_public_ssh | default(true) | bool and ansible_host == wg_ip) else ['22/tcp'])
               + ([wg_port | string ~ '/udp'] if inventory_hostname in groups[org_group ~ '_argocd'] else []))
              | sort }}
         expected_k3s_version: "{{ k3s_version }}"

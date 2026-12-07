@@ -21,6 +21,10 @@
 # client is done HERE only, no playbook or role to change.
 #
 # ansible_host = address the Ansible CONTROLLER reaches the machine on (SSH).
+# Bootstrap a machine over its public address; once its tunnel is up and you
+# are a peer of the hub (wireguard_admin_peers), set ansible_host = wg_ip (and
+# for an instance ansible_ssh_common_args: "-J ubuntu@<hub wg_ip>") and run
+# phase1b again: the role then closes public SSH (MAIR-1297).
 # Argo CD -> instance traffic goes through the WireGuard address (`wg_ip`),
 # never the public one: port 6443 must never be exposed on the Internet.
 # =============================================================================
@@ -36,6 +40,12 @@ all:
           # Scaleway server name, when it differs from the host name
           # (scripts/restore-inventory.py, MAIR-800).
           scw_server: "argocd hub"
+      vars:
+        # The team's WireGuard peers on the hub (role wireguard): SSH goes
+        # through the tunnel only. Each key must also be in Deploiment
+        # compliance/<org>/access.yaml.
+        wireguard_admin_peers: []
+        #  - { name: jane, public_key: "<wg pubkey>", wg_ip: "10.10.0.101" }
 
     mairie360_instances:
       hosts:

@@ -28,7 +28,7 @@
 {%- if s.get('auditd') != 'active' -%}{%- set ns.gaps = ns.gaps + [{'id': 'auditd', 'message': 'auditd is not active'}] -%}{%- endif -%}
 {%- if s.get('passwordauthentication') != 'no' -%}{%- set ns.gaps = ns.gaps + [{'id': 'sshd-password', 'message': 'sshd accepts passwords (passwordauthentication ' ~ s.get('passwordauthentication', 'unknown') ~ ')'}] -%}{%- endif -%}
 {%- if s.get('permitrootlogin') != 'no' -%}{%- set ns.gaps = ns.gaps + [{'id': 'sshd-root', 'message': 'sshd lets root log in (permitrootlogin ' ~ s.get('permitrootlogin', 'unknown') ~ ')'}] -%}{%- endif -%}
-{%- if s.get('public_ssh') != 'closed' -%}{%- set ns.gaps = ns.gaps + [{'id': 'public-ssh', 'message': 'port 22 is open outside the WireGuard tunnel (wireguard_close_public_ssh)'}] -%}{%- endif -%}
+{%- if s.get('public_ssh') != 'closed' -%}{%- set ns.gaps = ns.gaps + [{'id': 'public-ssh', 'message': 'port 22 is open outside the WireGuard tunnel (run phase1b over the tunnel: ansible_host = wg_ip)'}] -%}{%- endif -%}
 {%- if s.get('secrets_encryption', '') | lower != 'enabled' -%}{%- set ns.gaps = ns.gaps + [{'id': 'k3s-secrets-encryption', 'message': 'k3s secrets encryption is not enabled (k3s secrets-encrypt status)'}] -%}{%- endif -%}
 {%- if s.get('unattended_upgrades') != '1' -%}{%- set ns.gaps = ns.gaps + [{'id': 'automatic-updates', 'message': 'unattended-upgrades is not enabled (APT::Periodic::Unattended-Upgrade)'}] -%}{%- endif -%}
 {%- if hosted_at_mairie | default(false) | bool and s.get('disk_encrypted') != 'yes' -%}{%- set ns.gaps = ns.gaps + [{'id': 'disk-encryption', 'message': 'the machine is hosted at the mairie and has no encrypted (crypt) volume'}] -%}{%- endif -%}

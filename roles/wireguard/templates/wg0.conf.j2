@@ -19,6 +19,14 @@ PublicKey = {{ hostvars[host].wg_public_key }}
 AllowedIPs = {{ hostvars[host].wg_ip }}/32
 
 {% endfor %}
+{# Team members (wireguard_admin_peers): the hub only, never an instance. #}
+{% for peer in wireguard_admin_peers %}
+# team: {{ peer.name }}
+[Peer]
+PublicKey = {{ peer.public_key }}
+AllowedIPs = {{ peer.wg_ip }}/32
+
+{% endfor %}
 {% else %}
 {# Instance : un seul pair, l'Argo CD de son groupe. #}
 {% set argocd_host = groups[org_group ~ '_argocd'][0] %}
