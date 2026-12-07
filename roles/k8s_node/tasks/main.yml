@@ -345,17 +345,16 @@
   register: k3s_encryption_config
 
 - name: Check whether k3s already runs
-  ansible.builtin.command: systemctl is-active k3s
+  ansible.builtin.systemd:
+    name: k3s
   register: k3s_active
-  changed_when: false
   failed_when: false
-  check_mode: false
 
 - name: Enable secrets encryption on a cluster installed without it
   ansible.builtin.command: /usr/local/bin/k3s secrets-encrypt enable
   when:
     - not k3s_encryption_config.stat.exists
-    - k3s_active.stdout | default('') == 'active'
+    - (k3s_active.status | default({})).ActiveState | default('') == 'active'
   changed_when: true
 
 - name: Write the k3s configuration
