@@ -440,7 +440,7 @@
     executable: /bin/bash
   environment:
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-  register: argocd_admin_password_times
+  register: argocd_admin_change_times
   changed_when: false
   check_mode: false
 
@@ -449,8 +449,8 @@
   environment:
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
   when:
-    - argocd_admin_password_times.stdout != 'absent'
-    - (argocd_admin_password_times.stdout.split()[1] | int) > (argocd_admin_password_times.stdout.split()[0] | int) + 60
+    - argocd_admin_change_times.stdout != 'absent'
+    - (argocd_admin_change_times.stdout.split()[1] | int) > (argocd_admin_change_times.stdout.split()[0] | int) + 60
   changed_when: true
 
 # --- Output ------------------------------------------------------------------
