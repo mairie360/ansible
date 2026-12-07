@@ -15,7 +15,7 @@
     rbac_task: "{{ tasks_list | selectattr('name', 'equalto', 'Give no Argo CD role by default') | first }}"
     delete_task: "{{ tasks_list | selectattr('name', 'equalto', 'Delete the initial admin secret once the admin password was changed') | first }}"
   tasks:
-    - name: policy.default is set to nothing
+    - name: The default Argo CD role is empty
       ansible.builtin.assert:
         that:
           - "rbac_task['ansible.builtin.command'] is search('argocd-rbac-cm')"
