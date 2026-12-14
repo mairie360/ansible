@@ -469,8 +469,8 @@ reverted and shown as drift.
 
 | Environment | Who moves the image tags | Where |
 |---|---|---|
-| dev | argocd-image-updater, newest `dev-<sha>` | a `chore(deps)` PR on `main` editing `clusters/<org>/instances/dev/values.yaml`, auto-merged by Deploiment's `image-updater-automerge` workflow once CI passes |
-| staging | argocd-image-updater, newest `staging-<sha>` | a commit on the `staging` branch into `clusters/<org>/instances/staging/images.yaml` (read after `values.yaml`); deployed at the next hand sync of staging |
+| dev | argocd-image-updater, newest `X.Y.Z-dev.N` (or `dev-<sha>` from the previous CICD major, MAIR-1272) | a `chore(deps)` PR on `main` editing `clusters/<org>/instances/dev/values.yaml`, auto-merged by Deploiment's `image-updater-automerge` workflow once CI passes |
+| staging | argocd-image-updater, newest `X.Y.Z-rc.N` (or `staging-<sha>` from the previous CICD major, MAIR-1272) | a commit on the `staging` branch into `clusters/<org>/instances/staging/images.yaml` (read after `values.yaml`); deployed at the next hand sync of staging |
 | prod, clients | nobody: no `ImageUpdater` | the tags pinned in `clusters/_base/prod.yaml`, moved by a reviewed commit and a `Promote` |
 
 Every service is tracked, `database` and `liquibase-migrations` included. The
