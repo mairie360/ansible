@@ -147,8 +147,8 @@ No playbook or role change:
   `deploiment_auto_sync_envs` (`dev` only: staging is synced by hand since 2026-11-20) only take
   effect after re-running `k8s_argocd`.
 - `image_updater_services` (`roles/k8s_argocd/defaults/main.yml`) must follow the instance keys of
-  Deploiment's values (`tests/check_image_updater_services.py`); the `project-front` key vs the
-  `projects-front` image is intended.
+  Deploiment's values (`tests/check_image_updater_services.py`); since the dev and staging cut-over
+  only the merged platform, `login-front`, `database` and `liquibase` are followed.
 - Prose and comments: English. The README still has French sections, translated when touched.
 
 ## Pull request reviewers
