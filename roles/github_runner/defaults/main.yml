@@ -54,3 +54,7 @@ github_runner_probe_names: [redis, deny, allow]
 # Redis and API probes). Nothing else: a probe labelled `api` would reach
 # Postgres.
 github_runner_probe_components: [bff]
+# `app` values the probe pods may carry (MAIR-1423): `mairie360-bff`, the only
+# `app` label the allowFrom NetworkPolicy of mairie360-api admits (verify.sh
+# step 9). A BFF label: it reaches the APIs, never Postgres. Never an API's.
+github_runner_probe_apps: [mairie360-bff]
