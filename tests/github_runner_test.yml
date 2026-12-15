@@ -108,6 +108,8 @@
           - github_runner_probe_components | sort == ['bff']
           # MAIR-1423: the step 9 probe carries the single BFF's app label, nothing else
           - github_runner_probe_apps | sort == ['mairie360-bff']
+          # MAIR-1423 follow-up: the self-test labels render (no unexpanded back-reference)
+          - github_runner_probe_label_sets == ['app.kubernetes.io/component=bff', 'app=mairie360-bff,app.kubernetes.io/component=bff']
           - "'[\"mairie360-bff\"]' in policy | replace(' ', '')"
           - "\"k == 'app'\" in policy"
           - "'[\"bff\"]' in policy | replace(' ', '')"
