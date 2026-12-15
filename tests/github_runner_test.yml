@@ -106,6 +106,10 @@
       ansible.builtin.assert:
         that:
           - github_runner_probe_components | sort == ['bff']
+          # MAIR-1423: the step 9 probe carries the single BFF's app label, nothing else
+          - github_runner_probe_apps | sort == ['mairie360-bff']
+          - "'[\"mairie360-bff\"]' in policy | replace(' ', '')"
+          - "\"k == 'app'\" in policy"
           - "'[\"bff\"]' in policy | replace(' ', '')"
           - "\"'api'\" not in policy"
           - "'automountServiceAccountToken' in policy"
