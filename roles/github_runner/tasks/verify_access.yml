@@ -81,9 +81,7 @@
       - -sf
       - "http://{{ github_runner_env }}-mairie360-api:3000/health"
   # Each component alone, then each app next to a component (verify.sh step 9).
-  loop: >-
-    {{ github_runner_probe_components | map('regex_replace', '^', 'app.kubernetes.io/component=') | list
-       + github_runner_probe_apps | map('regex_replace', '^(.*)$', 'app=\\1,app.kubernetes.io/component=bff') | list }}
+  loop: "{{ github_runner_probe_label_sets }}"
   register: github_runner_probe_allowed
   changed_when: false
 
