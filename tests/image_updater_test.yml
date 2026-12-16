@@ -150,3 +150,26 @@
           {{ appset.spec.templatePatch
              | regex_search('basename [(]list([^)]*)[)]', '\1') | first
              | regex_findall('"([^"]+)"') }}
+
+    # MAIR-1272: the semver prerelease tags of mairie360/CICD MAIR-1270, and the
+    # sha tags of the previous major while the service repos move.
+    - name: "MAIR-1272: dev follows X.Y.Z-dev.N, staging X.Y.Z-rc.N, both still the sha tags"
+      ansible.builtin.assert:
+        that:
+          - "'1.4.1-dev.12' is match(dev_re)"
+          - "'dev-0123abc' is match(dev_re)"
+          - "'1.4.1-rc.12' is not match(dev_re)"
+          - "'dev' is not match(dev_re)"
+          - "'1.4.1' is not match(dev_re)"
+          - "'1.4.1-rc.12' is match(staging_re)"
+          - "'staging-0123abc' is match(staging_re)"
+          - "'1.4.1-dev.12' is not match(staging_re)"
+          - "'staging' is not match(staging_re)"
+          - (updaters | selectattr('metadata.name', 'equalto', 'dev') | first).spec.commonUpdateSettings.allowTags
+            == image_updater_policies.dev.allow_tags
+          - (updaters | selectattr('metadata.name', 'equalto', 'staging') | first).spec.commonUpdateSettings.allowTags
+            == image_updater_policies.staging.allow_tags
+        fail_msg: "dev: {{ dev_re }}, staging: {{ staging_re }}"
+      vars:
+        dev_re: "{{ image_updater_policies.dev.allow_tags | regex_replace('^regexp:', '') }}"
+        staging_re: "{{ image_updater_policies.staging.allow_tags | regex_replace('^regexp:', '') }}"
