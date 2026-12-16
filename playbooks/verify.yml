@@ -388,6 +388,19 @@
       changed_when: false
       when: inventory_hostname in groups[org_group ~ '_argocd']
 
+    - name: Collect the Argo CD default role and the initial admin secret
+      ansible.builtin.shell: |
+        set -o pipefail
+        echo "policy_default=$(kubectl -n argocd get configmap argocd-rbac-cm -o jsonpath='{.data.policy\.default}')"
+        kubectl -n argocd get secret argocd-initial-admin-secret -o name >/dev/null 2>&1 && echo initial_secret=present || echo initial_secret=absent
+      args:
+        executable: /bin/bash
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      register: argocd_rbac
+      changed_when: false
+      when: inventory_hostname in groups[org_group ~ '_argocd']
+
     - name: Compute the GDPR gaps of the machine
       ansible.builtin.set_fact:
         gdpr_gaps: "{{ lookup('ansible.builtin.template', 'gdpr_gaps.j2') | from_yaml }}"
