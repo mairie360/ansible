@@ -47,6 +47,7 @@
         retention: "{{ decided_retention }}"
         hosted_at_mairie: true
         argocd_accounts: {stdout_lines: [jane]}
+        argocd_rbac: {stdout_lines: ["policy_default=", "initial_secret=absent"]}
 
     - name: Non-compliant machine
       ansible.builtin.set_fact:
@@ -57,6 +58,7 @@
         retention: "{{ decided_retention }}"
         hosted_at_mairie: true
         argocd_accounts: {stdout_lines: [jane, admin]}
+        argocd_rbac: {stdout_lines: ["policy_default=role:readonly", "initial_secret=present"]}
 
     - name: Machine without an access decision
       ansible.builtin.set_fact:
@@ -70,6 +72,6 @@
       ansible.builtin.assert:
         that:
           - compliant == []
-          - leaky | map(attribute='id') | list == ['auditd', 'sshd-password', 'sshd-root', 'public-ssh', 'k3s-secrets-encryption', 'automatic-updates', 'disk-encryption', 'technical-logs', 'ssh-keys', 'wireguard-peers', 'argocd-accounts']
+          - leaky | map(attribute='id') | list == ['auditd', 'sshd-password', 'sshd-root', 'public-ssh', 'k3s-secrets-encryption', 'automatic-updates', 'disk-encryption', 'technical-logs', 'ssh-keys', 'wireguard-peers', 'argocd-accounts', 'argocd-default-role', 'argocd-initial-secret']
           - undecided | map(attribute='id') | list == ['access-decision']
         fail_msg: "compliant={{ compliant }} leaky={{ leaky | map(attribute='id') | list }} undecided={{ undecided | map(attribute='id') | list }}"

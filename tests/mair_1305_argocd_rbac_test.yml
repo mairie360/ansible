@@ -1,0 +1,44 @@
+---
+# MAIR-1305: Argo CD gives no role by default and drops its initial admin password, on
+# localhost, no machine touched:
+#
+#   ansible-playbook tests/mair_1305_argocd_rbac_test.yml
+#
+# policy.default is emptied, and argocd-initial-admin-secret is deleted only once the admin
+# password was changed (deleting it before would lose the only copy of the password).
+- name: Argo CD access control
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    tasks_list: "{{ lookup('ansible.builtin.file', '../roles/k8s_argocd/tasks/main.yml') | from_yaml }}"
+    rbac_task: "{{ tasks_list | selectattr('name', 'equalto', 'Give no Argo CD role by default') | first }}"
+    delete_task: "{{ tasks_list | selectattr('name', 'equalto', 'Delete the initial admin secret once the admin password was changed') | first }}"
+  tasks:
+    - name: The default Argo CD role is empty
+      ansible.builtin.assert:
+        that:
+          - "rbac_task['ansible.builtin.command'] is search('argocd-rbac-cm')"
+          - "(rbac_task['ansible.builtin.command'] | regex_search(\"-p '(.*)'\", '\\\\1') | first | from_json).data['policy.default'] == ''"
+        fail_msg: "{{ rbac_task | to_json }}"
+
+    - name: Evaluate the deletion conditions on sample outputs
+      ansible.builtin.set_fact:
+        decisions: "{{ decisions | default({}) | combine({item: (cond0 and cond1)}) }}"
+      vars:
+        argocd_admin_change_times: {stdout: "{{ item }}"}
+        cond0: "{{ argocd_admin_change_times.stdout != 'absent' }}"
+        cond1: "{{ argocd_admin_change_times.stdout == 'absent' or ((argocd_admin_change_times.stdout.split()[1] | int) > (argocd_admin_change_times.stdout.split()[0] | int) + 60) }}"
+      loop: ["1000 1000", "1000 1030", "1000 90000", "absent"]
+
+    - name: Only a password set after the initial secret deletes it
+      ansible.builtin.assert:
+        that:
+          - delete_task.when | length == 2
+          - "delete_task.when[0] == \"argocd_admin_change_times.stdout != 'absent'\""
+          - "delete_task.when[1] is search('split\\(\\)\\[1\\] \\| int\\) > \\(argocd_admin_change_times.stdout.split\\(\\)\\[0\\] \\| int\\) \\+ 60')"
+          - not decisions['1000 1000'] | bool
+          - not decisions['1000 1030'] | bool
+          - decisions['1000 90000'] | bool
+          - not decisions['absent'] | bool
+        fail_msg: "{{ decisions }} {{ delete_task.when }}"
