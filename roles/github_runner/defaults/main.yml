@@ -54,3 +54,14 @@ github_runner_probe_names: [redis, deny, allow]
 # Redis and API probes). Nothing else: a probe labelled `api` would reach
 # Postgres.
 github_runner_probe_components: [bff]
+# `app` values the probe pods may carry (MAIR-1423): `mairie360-bff`, the only
+# `app` label the allowFrom NetworkPolicy of mairie360-api admits (verify.sh
+# step 9). A BFF label: it reaches the APIs, never Postgres. Never an API's.
+github_runner_probe_apps: [mairie360-bff]
+# Label sets of the policy self-test (tasks/verify_access.yml): each component
+# alone, then each app next to the bff component, as verify.sh step 9 labels
+# its allowed probe. No regex back-reference: Jinja in YAML does not expand it.
+github_runner_probe_label_sets: >-
+  {{ github_runner_probe_components | map('regex_replace', '^', 'app.kubernetes.io/component=') | list
+     + github_runner_probe_apps | map('regex_replace', '^', 'app=')
+       | map('regex_replace', '$', ',app.kubernetes.io/component=bff') | list }}
