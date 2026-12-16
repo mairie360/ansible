@@ -41,7 +41,7 @@ all:
           wg_ip: "10.10.0.1"
           # Public address the instances dial. Needed as soon as ansible_host
           # is the wg_ip (SSH through the tunnel); defaults to ansible_host.
-          # wg_endpoint: "203.0.113.10"
+          # wg_endpoint: "<public address of the hub>"
           # Scaleway server name, when it differs from the host name
           # (scripts/restore-inventory.py, MAIR-800).
           scw_server: "argocd hub"
