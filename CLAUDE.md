@@ -69,7 +69,7 @@ ansible-playbook playbooks/secrets.yml --limit mairie360-dev                # ph
 RESEND_API_KEY=re_xxx ansible-playbook playbooks/secrets.yml --limit mairie360-dev
 
 ansible-playbook playbooks/verify.yml   # acceptance test (runs Deploiment/scripts/verify.sh), GDPR checks
-ansible-playbook playbooks/site.yml -e wireguard_close_public_ssh=true   # once the tunnel is confirmed
+ansible-playbook playbooks/site.yml --tags phase1b   # with ansible_host = wg_ip: closes public SSH
 ```
 
 ## Checks (CI: `.github/workflows/checks.yml`)
@@ -85,6 +85,9 @@ ansible-playbook tests/image_updater_test.yml         # ImageUpdater templates (
 ansible-playbook tests/github_runner_test.yml         # promotion runner (MAIR-346)
 python3 tests/check_image_updater_services.py         # image_updater_services vs Deploiment's values
 bash tests/mair_244_site_phase_tags_test.sh           # each phase tag selects its play only
+ansible-playbook tests/mair_1297_ssh_over_wireguard_test.yml  # team peers on the hub, public SSH rules, sshd
+ansible-playbook tests/mair_1303_k3s_secrets_encryption_test.yml  # k3s secrets encryption sequence
+ansible-playbook tests/mair_1305_argocd_rbac_test.yml  # Argo CD default role, initial secret deletion
 python3 tests/mair_1076_check_mode_guard_test.py      # static, needs PyYAML (pyyaml==6.0.3): k8s_node tasks needing ufw / fail2ban / auditd carry the check-mode guard
 bash tests/mair_244_restore_sealing_key_test.sh       # sealing key restore (PyYAML)
 bash tests/mair_677_secret_scan_test.sh               # Gitleaks rules (docker)
@@ -131,8 +134,19 @@ No playbook or role change:
 
 - k3s stays `NotReady` until Cilium is installed (no CNI before `tasks/cilium.yml`): expected
   mid-phase-1.
-- `k8s_node` leaves port 22 open on purpose; only `wireguard_close_public_ssh=true` removes it, and
-  only on machines that answered over the tunnel.
+- SSH goes through the tunnel (MAIR-1297): the team are WireGuard peers of the hub
+  (`wireguard_admin_peers`), instances are reached with `ssh -J` through it. `k8s_node` opens 22
+  publicly only while `ansible_host` is not the machine's `wg_ip` (bootstrap); the `wireguard` role
+  closes it on a run that came through the tunnel (`wireguard_close_public_ssh`, on by default).
+  `k8s_node` writes `sshd_config.d/00-mairie360.conf` (keys only, no root). README "SSH through
+  the tunnel only".
+- k3s encrypts Secrets at rest (`secrets-encryption: true`, MAIR-1303). On a cluster installed
+  without it, `k8s_node` upgrades k3s first, then runs `secrets-encrypt enable` (the flag is written
+  only after it, `tasks/k3s_config.yml`), restarts, then `rotate-keys` and a second restart (re-encrypts the stored Secrets): two k3s restarts, run dev first. The aescbc key
+  stays on the machine (`/var/lib/rancher/k3s/server/cred`), lost with it like the datastore.
+- Argo CD (MAIR-1305): `k8s_argocd` empties `policy.default` of `argocd-rbac-cm` (no role without
+  a `policy.csv` line; `admin` keeps `role:admin`) and deletes `argocd-initial-admin-secret` once
+  the admin password was changed (`admin.passwordMtime` later than the secret), never before.
 - Pinned versions (`k3s_version`, `argocd_version`, `cilium_*`, `hubble_cli_version`,
   `kubeseal_version`, `github_runner_version`) live in `inventory/group_vars/all.yml` and move
   through a PR. k3s upgrades one minor at a time and one machine at a time (README, "Upgrading k3s
@@ -147,8 +161,8 @@ No playbook or role change:
   `deploiment_auto_sync_envs` (`dev` only: staging is synced by hand since 2026-11-20) only take
   effect after re-running `k8s_argocd`.
 - `image_updater_services` (`roles/k8s_argocd/defaults/main.yml`) must follow the instance keys of
-  Deploiment's values (`tests/check_image_updater_services.py`); the `project-front` key vs the
-  `projects-front` image is intended.
+  Deploiment's values (`tests/check_image_updater_services.py`); the former per-module services
+  left the list when every environment was cut over to the merged platform.
 - Prose and comments: English. The README still has French sections, translated when touched.
 
 ## Pull request reviewers

@@ -3,8 +3,7 @@
 # (APIs|BFFs|Fronts.instances.<key>, or the database / liquibase subchart,
 # tracked like the others since MAIR-444). Keep in sync with the instance keys of
 # Deploiment/clusters/*/instances/*/values.yaml.
-# Note the project-front key vs projects-front image: the alias follows the
-# key, the image follows the registry.
+# The alias follows the instance key, the image follows the registry.
 image_updater_services:
   - { alias: login-front,     image: ghcr.io/mairie360/login-front,         path: Fronts.instances.login-front }
   # The merged platform: every environment is cut over (MAIR-1423), the

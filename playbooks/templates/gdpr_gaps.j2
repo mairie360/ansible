@@ -28,7 +28,7 @@
 {%- if s.get('auditd') != 'active' -%}{%- set ns.gaps = ns.gaps + [{'id': 'auditd', 'message': 'auditd is not active'}] -%}{%- endif -%}
 {%- if s.get('passwordauthentication') != 'no' -%}{%- set ns.gaps = ns.gaps + [{'id': 'sshd-password', 'message': 'sshd accepts passwords (passwordauthentication ' ~ s.get('passwordauthentication', 'unknown') ~ ')'}] -%}{%- endif -%}
 {%- if s.get('permitrootlogin') != 'no' -%}{%- set ns.gaps = ns.gaps + [{'id': 'sshd-root', 'message': 'sshd lets root log in (permitrootlogin ' ~ s.get('permitrootlogin', 'unknown') ~ ')'}] -%}{%- endif -%}
-{%- if s.get('public_ssh') != 'closed' -%}{%- set ns.gaps = ns.gaps + [{'id': 'public-ssh', 'message': 'port 22 is open outside the WireGuard tunnel (wireguard_close_public_ssh)'}] -%}{%- endif -%}
+{%- if s.get('public_ssh') != 'closed' -%}{%- set ns.gaps = ns.gaps + [{'id': 'public-ssh', 'message': 'port 22 is open outside the WireGuard tunnel (run phase1b over the tunnel: ansible_host = wg_ip, for an instance also ansible_ssh_common_args: -J ubuntu@<hub wg_ip>; keep wireguard_close_public_ssh true)'}] -%}{%- endif -%}
 {%- if s.get('secrets_encryption', '') | lower != 'enabled' -%}{%- set ns.gaps = ns.gaps + [{'id': 'k3s-secrets-encryption', 'message': 'k3s secrets encryption is not enabled (k3s secrets-encrypt status)'}] -%}{%- endif -%}
 {%- if s.get('unattended_upgrades') != '1' -%}{%- set ns.gaps = ns.gaps + [{'id': 'automatic-updates', 'message': 'unattended-upgrades is not enabled (APT::Periodic::Unattended-Upgrade)'}] -%}{%- endif -%}
 {%- if hosted_at_mairie | default(false) | bool and s.get('disk_encrypted') != 'yes' -%}{%- set ns.gaps = ns.gaps + [{'id': 'disk-encryption', 'message': 'the machine is hosted at the mairie and has no encrypted (crypt) volume'}] -%}{%- endif -%}
@@ -57,5 +57,10 @@
 {%-     set extra_accounts = argocd_accounts.stdout_lines | reject('in', allowed_accounts) | list -%}
 {%-     if extra_accounts -%}{%- set ns.gaps = ns.gaps + [{'id': 'argocd-accounts', 'message': 'Argo CD accounts not in access.yaml: ' ~ (extra_accounts | join(', '))}] -%}{%- endif -%}
 {%-   endif -%}
+{%- endif -%}
+{%- if argocd_rbac is defined and argocd_rbac.stdout_lines is defined -%}
+{%-   set rbac = dict(argocd_rbac.stdout_lines | select('search', '=') | map('split', '=', 1) | list) -%}
+{%-   if rbac.get('policy_default', '') | trim != '' -%}{%- set ns.gaps = ns.gaps + [{'id': 'argocd-default-role', 'message': 'Argo CD gives every authenticated user ' ~ rbac.policy_default ~ ' (argocd-rbac-cm policy.default)'}] -%}{%- endif -%}
+{%-   if rbac.get('initial_secret') == 'present' -%}{%- set ns.gaps = ns.gaps + [{'id': 'argocd-initial-secret', 'message': 'argocd-initial-admin-secret still holds the initial admin password'}] -%}{%- endif -%}
 {%- endif -%}
 {{ ns.gaps | to_yaml }}

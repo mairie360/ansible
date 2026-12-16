@@ -13,3 +13,9 @@
 - name: Regenerate the GRUB configuration
   ansible.builtin.command: update-grub
   changed_when: true
+
+# A reload keeps the open sessions (Ansible's own included).
+- name: Reload sshd
+  ansible.builtin.systemd:
+    name: ssh
+    state: reloaded
