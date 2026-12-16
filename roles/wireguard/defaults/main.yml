@@ -4,6 +4,12 @@
 # the bootstrap of a new machine. Set false to keep it open on purpose.
 wireguard_close_public_ssh: true
 
+# Public address the instances dial to reach the hub (`Endpoint` of their wg0.conf).
+# Set on the <org>_argocd host when its ansible_host becomes its wg_ip: that
+# address is inside the tunnel, so an Endpoint on it could never handshake.
+# Unset, the hub's ansible_host is used (the public address, during bootstrap).
+#   wg_endpoint: "<public address of the hub>"
+
 # Team members allowed into the group's tunnel: one WireGuard peer each on the
 # Argo CD machine (the hub). Each one reaches the hub on its wg_ip and the
 # instances through the hub (ssh -J). Set on the <org>_argocd group of the

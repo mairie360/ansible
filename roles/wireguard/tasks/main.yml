@@ -31,6 +31,8 @@
   ansible.builtin.assert:
     that:
       - item.name is defined and item.public_key is defined and item.wg_ip is defined
+      - item.name is string and item.name | trim | length > 0
+      - item.public_key is string and item.public_key | trim | length > 0
       - item.wg_ip not in machine_wg_ips
       - wireguard_admin_peers | selectattr('wg_ip', 'equalto', item.wg_ip) | list | length == 1
       - wireguard_admin_peers | selectattr('public_key', 'equalto', item.public_key) | list | length == 1
@@ -41,6 +43,20 @@
   vars:
     machine_wg_ips: "{{ (groups[org_group ~ '_argocd'] + groups[org_group ~ '_instances'] | default([])) | map('extract', hostvars, 'wg_ip') | list }}"
   when: inventory_hostname in groups[org_group ~ '_argocd']
+
+# The instances dial the hub on this address: inside the tunnel it can never
+# handshake (the packets would route into wg0 itself).
+- name: Check the hub's public endpoint
+  ansible.builtin.assert:
+    that:
+      - hub_endpoint != hostvars[groups[org_group ~ '_argocd'][0]].wg_ip
+    fail_msg: >-
+      The hub's endpoint is its tunnel address {{ hub_endpoint }}. Once its
+      ansible_host is its wg_ip, set wg_endpoint on {{ groups[org_group ~ '_argocd'][0] }}
+      to its public address, or the instances' tunnels cannot handshake.
+  vars:
+    hub_endpoint: "{{ hostvars[groups[org_group ~ '_argocd'][0]].wg_endpoint | default(hostvars[groups[org_group ~ '_argocd'][0]].ansible_host) }}"
+  when: inventory_hostname in groups[org_group ~ '_instances'] | default([])
 
 - name: Installer WireGuard
   ansible.builtin.apt:
@@ -85,6 +101,23 @@
 # Les deux facts ci-dessus sont lisibles via hostvars par les autres hôtes du
 # play : c'est ce qui permet au serveur de connaître les clés publiques de ses
 # pairs sans les stocker sur le contrôleur.
+
+# WireGuard does not reject a repeated PublicKey: the team peer, written after
+# the machine's, would replace its AllowedIPs and cut that machine off the hub.
+# Checked here because the machine keys only exist once every host has read its own.
+- name: Check that no team key is a machine key
+  ansible.builtin.assert:
+    that:
+      - item.public_key | trim not in machine_public_keys
+    fail_msg: "wireguard_admin_peers: {{ item.name }} uses the public key of a machine of the group."
+  loop: "{{ wireguard_admin_peers }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    machine_public_keys: >-
+      {{ (groups[org_group ~ '_argocd'] + groups[org_group ~ '_instances'] | default([]))
+         | map('extract', hostvars, 'wg_public_key') | map('trim') | list }}
+  when: inventory_hostname in groups[org_group ~ '_argocd']
 
 - name: Écrire la configuration WireGuard
   ansible.builtin.template:

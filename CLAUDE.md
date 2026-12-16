@@ -141,8 +141,8 @@ No playbook or role change:
   `k8s_node` writes `sshd_config.d/00-mairie360.conf` (keys only, no root). README "SSH through
   the tunnel only".
 - k3s encrypts Secrets at rest (`secrets-encryption: true`, MAIR-1303). On a cluster installed
-  without it, `k8s_node` runs `secrets-encrypt enable` before the restart, then `rotate-keys` and a
-  second restart (re-encrypts the stored Secrets): two k3s restarts, run dev first. The aescbc key
+  without it, `k8s_node` upgrades k3s first, then runs `secrets-encrypt enable` (the flag is written
+  only after it, `tasks/k3s_config.yml`), restarts, then `rotate-keys` and a second restart (re-encrypts the stored Secrets): two k3s restarts, run dev first. The aescbc key
   stays on the machine (`/var/lib/rancher/k3s/server/cred`), lost with it like the datastore.
 - Argo CD (MAIR-1305): `k8s_argocd` empties `policy.default` of `argocd-rbac-cm` (no role without
   a `policy.csv` line; `admin` keeps `role:admin`) and deletes `argocd-initial-admin-secret` once

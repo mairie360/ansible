@@ -28,17 +28,18 @@
       vars:
         argocd_admin_change_times: {stdout: "{{ item }}"}
         cond0: "{{ argocd_admin_change_times.stdout != 'absent' }}"
-        cond1: "{{ argocd_admin_change_times.stdout == 'absent' or ((argocd_admin_change_times.stdout.split()[1] | int) > (argocd_admin_change_times.stdout.split()[0] | int) + 60) }}"
-      loop: ["1000 1000", "1000 1030", "1000 90000", "absent"]
+        cond1: "{{ argocd_admin_change_times.stdout == 'absent' or ((argocd_admin_change_times.stdout.split()[1] | int) > (argocd_admin_change_times.stdout.split()[0] | int) + 10) }}"
+      loop: ["1000 1000", "1000 1005", "1000 1030", "1000 90000", "absent"]
 
     - name: Only a password set after the initial secret deletes it
       ansible.builtin.assert:
         that:
           - delete_task.when | length == 2
           - "delete_task.when[0] == \"argocd_admin_change_times.stdout != 'absent'\""
-          - "delete_task.when[1] is search('split\\(\\)\\[1\\] \\| int\\) > \\(argocd_admin_change_times.stdout.split\\(\\)\\[0\\] \\| int\\) \\+ 60')"
+          - "delete_task.when[1] is search('split\\(\\)\\[1\\] \\| int\\) > \\(argocd_admin_change_times.stdout.split\\(\\)\\[0\\] \\| int\\) \\+ 10')"
           - not decisions['1000 1000'] | bool
-          - not decisions['1000 1030'] | bool
+          - not decisions['1000 1005'] | bool
+          - decisions['1000 1030'] | bool
           - decisions['1000 90000'] | bool
           - not decisions['absent'] | bool
         fail_msg: "{{ decisions }} {{ delete_task.when }}"

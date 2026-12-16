@@ -33,7 +33,7 @@ AllowedIPs = {{ peer.wg_ip }}/32
 # {{ argocd_host }}
 [Peer]
 PublicKey = {{ hostvars[argocd_host].wg_public_key }}
-Endpoint = {{ hostvars[argocd_host].ansible_host }}:{{ wg_port }}
+Endpoint = {{ hostvars[argocd_host].wg_endpoint | default(hostvars[argocd_host].ansible_host) }}:{{ wg_port }}
 AllowedIPs = {{ hostvars[argocd_host].wg_ip }}/32
 PersistentKeepalive = 25
 {% endif %}

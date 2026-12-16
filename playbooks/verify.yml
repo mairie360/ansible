@@ -225,7 +225,10 @@
           echo "ufw_public_profiles=$(ufw status | sed -nE 's/^(.*[^ ]) +ALLOW +Anywhere( +#.*)? *$/\1/p' | awk '$0 !~ /^[0-9]/ && $0 !~ / on /' | sort -u | paste -sd, -)"
           now=$(date +%s)
           # Machines only: a team laptop (wireguard_admin_peers) is not always connected.
-          team_keys="{{ (wireguard_admin_peers | default([]) | map(attribute='public_key') | join(' ')) if inventory_hostname in groups[org_group ~ '_argocd'] else '' }}"
+          # Read from the hub's own wg0.conf ("# team: <name>" above each team peer), so that
+          # the keys do not depend on the inventory this run uses (the Operations wrapper's
+          # CI inventory has no wireguard_admin_peers), plus the inventory's when it has them.
+          team_keys="$(awk '/^# team:/{t=1;next} /^\[Peer\]/{next} /^PublicKey/{if(t)print $3;t=0}' /etc/wireguard/wg0.conf 2>/dev/null | paste -sd' ' -) {{ (wireguard_admin_peers | default([]) | map(attribute='public_key') | join(' ')) if inventory_hostname in groups[org_group ~ '_argocd'] else '' }}"
           wg show wg0 latest-handshakes 2>/dev/null | while read -r key ts; do
             case " $team_keys " in *" $key "*) continue ;; esac
             echo "wg_handshake_age=$((now - ts))"
@@ -390,9 +393,19 @@
 
     - name: Collect the Argo CD default role and the initial admin secret
       ansible.builtin.shell: |
-        set -o pipefail
-        echo "policy_default=$(kubectl -n argocd get configmap argocd-rbac-cm -o jsonpath='{.data.policy\.default}')"
-        kubectl -n argocd get secret argocd-initial-admin-secret -o name >/dev/null 2>&1 && echo initial_secret=present || echo initial_secret=absent
+        set -eo pipefail
+        # A failed query fails the task: an empty policy or an absent secret only counts
+        # when kubectl answered. For the secret, only a NotFound answer means absent.
+        policy=$(kubectl -n argocd get configmap argocd-rbac-cm -o jsonpath='{.data.policy\.default}')
+        echo "policy_default=$policy"
+        if out=$(kubectl -n argocd get secret argocd-initial-admin-secret -o name 2>&1); then
+          echo initial_secret=present
+        elif case "$out" in *NotFound*) true ;; *) false ;; esac; then
+          echo initial_secret=absent
+        else
+          echo "$out" >&2
+          exit 1
+        fi
       args:
         executable: /bin/bash
       environment:

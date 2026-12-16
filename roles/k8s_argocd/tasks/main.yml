@@ -429,13 +429,27 @@
 # The initial admin password stays readable in argocd-initial-admin-secret
 # until someone deletes it. Delete it once the admin password was changed:
 # argocd-secret's admin.passwordMtime is then later than the initial secret.
-# Before that, deleting it would lose the only copy of the password.
+# Argo CD writes both within about a second at its first start, so a gap above
+# 10 s means a person changed the password. Before that, deleting it would lose
+# the only copy of the password. Any failed read or unreadable date stops the
+# run instead of letting the check pass: only a NotFound secret reads as absent.
 - name: Read when the admin password was last set and when the initial secret was made
   ansible.builtin.shell: |
-    set -o pipefail
-    initial=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.metadata.creationTimestamp}' 2>/dev/null) || { echo absent; exit 0; }
+    set -eo pipefail
+    if ! initial=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.metadata.creationTimestamp}' 2>&1); then
+      case "$initial" in
+        *NotFound*) echo absent; exit 0 ;;
+        *) echo "$initial" >&2; exit 1 ;;
+      esac
+    fi
     mtime=$(kubectl -n argocd get secret argocd-secret -o jsonpath='{.data.admin\.passwordMtime}' | base64 -d)
-    echo "$(date -d "$initial" +%s) $(date -d "$mtime" +%s)"
+    if [ -z "$initial" ] || [ -z "$mtime" ]; then
+      echo "Argo CD: empty password timestamp (initial secret: '$initial', argocd-secret: '$mtime')" >&2
+      exit 1
+    fi
+    initial_s=$(date -d "$initial" +%s)
+    mtime_s=$(date -d "$mtime" +%s)
+    echo "$initial_s $mtime_s"
   args:
     executable: /bin/bash
   environment:
@@ -450,7 +464,7 @@
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
   when:
     - argocd_admin_change_times.stdout != 'absent'
-    - (argocd_admin_change_times.stdout.split()[1] | int) > (argocd_admin_change_times.stdout.split()[0] | int) + 60
+    - (argocd_admin_change_times.stdout.split()[1] | int) > (argocd_admin_change_times.stdout.split()[0] | int) + 10
   changed_when: true
 
 # --- Output ------------------------------------------------------------------
