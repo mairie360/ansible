@@ -151,7 +151,7 @@ the ServiceAccount, Roles and admission policy on each instance.
 | Ephemeral | One just-in-time (JIT) registration per job: `gh-runner.service` registers, runs one job, exits and systemd restarts it. Before every job the runner directory is re-copied from the pinned release and its `HOME` (`/var/lib/gh-runner/home`) emptied, so nothing a job writes survives |
 | User | `gh-runner`, non-root system user, no login shell, cannot write to `/home/gh-runner`. The systemd unit is sandboxed (`ProtectSystem=strict`, `NoNewPrivileges`, `PrivateTmp`, no access to `/root` nor `/etc/gh-runner`) |
 | Network | Outbound HTTPS to GitHub only: no inbound port, no firewall or WireGuard change. The unit's `IPAddressDeny` blocks the tunnel subnet and this machine's pod and Service networks (Argo CD), except the WireGuard IPs of the verified instances |
-| Instance access | For each env of `github_runner_verify_envs` (default `staging`): ServiceAccount `mairie360-ci/verify-runner` with exactly the rules listed at the top of `Deploiment/scripts/verify.sh` (no Secret read, no exec; mapped to its steps in `roles/github_runner/templates/verify-rbac.yaml.j2`), plus a `ValidatingAdmissionPolicy` that only lets it create, attach to and delete `verify-probe-*` pods of image `curlimages/curl:8.10.1` with no volume, env nor token, labelled at most `app.kubernetes.io/component` = `bff` (`github_runner_probe_components`; never `api`, which would reach Postgres), with no command, lifecycle hook nor liveness/readiness/startup probe (the kubelet runs their commands in the container). With no Secret read, `verify.sh` skips its two plaintext checks there (argon2id `ADMIN_PASSWORD`, URL-safe passwords); run as root they still apply. Kubeconfig: `/home/gh-runner/.kube/instance-<env>.yaml` (root:gh-runner, 0440, one context `<env>`, current); the role fails when another account is a member of the `gh-runner` group, which could read the token. The admin kubeconfigs of `/root/.kube/` are never readable by the runner |
+| Instance access | For each env of `github_runner_verify_envs` (default `staging`): ServiceAccount `mairie360-ci/verify-runner` with exactly the rules listed at the top of `Deploiment/scripts/verify.sh` (no Secret read, no exec; mapped to its steps in `roles/github_runner/templates/verify-rbac.yaml.j2`), plus a `ValidatingAdmissionPolicy` that only lets it create, attach to and delete `verify-probe-*` pods of image `curlimages/curl:8.10.1` with no volume, env nor token, labelled at most `app.kubernetes.io/component` = `bff` (`github_runner_probe_components`; never `api`, which would reach Postgres) and `app` = `mairie360-bff` (`github_runner_probe_apps`, MAIR-1423: the only label the `allowFrom` NetworkPolicy of mairie360-api admits, for `verify.sh` step 9), with no command, lifecycle hook nor liveness/readiness/startup probe (the kubelet runs their commands in the container). With no Secret read, `verify.sh` skips its two plaintext checks there (argon2id `ADMIN_PASSWORD`, URL-safe passwords); run as root they still apply. Kubeconfig: `/home/gh-runner/.kube/instance-<env>.yaml` (root:gh-runner, 0440, one context `<env>`, current); the role fails when another account is a member of the `gh-runner` group, which could read the token. The admin kubeconfigs of `/root/.kube/` are never readable by the runner |
 | Version | `github_runner_version` + `github_runner_sha256` in `inventory/group_vars/all.yml`. GitHub stops sending jobs to a runner more than 30 days behind: bump it at least monthly |
 
 **Registration credential.** A GitHub App installed on `mairie360/Deploiment`
@@ -645,8 +645,13 @@ phase 2 only shows the command that reads it on the Argo CD machine:
 sudo kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Change it after the first login (`argocd account update-password`), then
-delete `argocd-initial-admin-secret`. Run logs (`logs/`, `*.log`) are
+Change it after the first login (`argocd account update-password`): the next
+phase 2 run deletes `argocd-initial-admin-secret` (only once `admin.passwordMtime`
+of `argocd-secret` is later than that secret, so the only copy of a password
+never changed is kept). Phase 2 also empties `policy.default` of
+`argocd-rbac-cm`: an authenticated user without a line in `policy.csv` gets no
+role (admin keeps the built-in `role:admin`). `playbooks/verify.yml` reports
+`argocd-default-role` and `argocd-initial-secret` otherwise. Run logs (`logs/`, `*.log`) are
 git-ignored. Before committing a role change, run the static check:
 
 ```bash
@@ -839,14 +844,43 @@ deployed on the instance.
 administrator access: it is only open on `wg0`, and only to the group's
 Argo CD tunnel IP, never to the Internet.
 
-## Closing the public SSH
+## Secrets encryption
 
-`k8s_node` leaves port 22 open on purpose: cutting the public SSH before the
-tunnel is validated would lock the machine out. Once the connection through the
-WireGuard IP is confirmed:
+k3s encrypts the Secrets in its datastore (`secrets-encryption: true` in
+`/etc/rancher/k3s/config.yaml`, aescbc key generated by k3s in
+`/var/lib/rancher/k3s/server/cred`). A new machine is encrypted from its
+install. On a machine installed before, `k8s_node` follows the k3s procedure for
+an existing single server, after the upgrade to the pinned k3s (an older binary
+cannot enable it): `k3s secrets-encrypt enable` while k3s still runs, the
+flag (written only then) and a restart, then `k3s secrets-encrypt rotate-keys` and a second restart,
+which re-encrypts every Secret already stored. The role then fails unless
+`k3s secrets-encrypt status` says `Enabled`; `playbooks/verify.yml` reports
+`k3s-secrets-encryption` otherwise. Two restarts of k3s mean a short outage of
+the instance: run it on dev first, one machine at a time.
 
-```bash
-ansible-playbook playbooks/site.yml -e wireguard_close_public_ssh=true
-```
+## SSH through the tunnel only
 
-The role checks that the tunnel answers before removing the rule.
+Port 22 is never public once a machine is set up. Team members are WireGuard
+peers of the hub (`wireguard_admin_peers` on the `<org>_argocd` group of the
+inventory: name, public key, a free `wg_ip` of the group's subnet; each key also
+goes in Deploiment `compliance/<org>/access.yaml`). They reach the hub on its
+`wg_ip` and the instances through it (`ssh -J ubuntu@<hub wg_ip> ubuntu@<instance wg_ip>`).
+
+1. A new machine is set up over its public address (phases 1 and 1b): `k8s_node`
+   opens 22 publicly while `ansible_host` is not the machine's `wg_ip`. The cloud
+   security group must let the controller in first: set `ssh_bootstrap_cidrs` in
+   mairie360/Infra to a CIDR containing the controller's address before this step
+   (step 3 empties it again).
+2. Once you are a peer and `ssh` over the tunnel works, set in the inventory
+   `ansible_host: <wg_ip>` (plus `ansible_ssh_common_args: "-J ubuntu@<hub wg_ip>"`
+   for an instance; on the hub also `wg_endpoint: <its public address>`, which the
+   instances dial: the tunnel address is inside the tunnel, and the role refuses it) and run `--tags phase1b` again: the `wireguard` role closes
+   public SSH on every machine reached through the tunnel, and `k8s_node` never
+   adds it back. `-e wireguard_close_public_ssh=false` keeps it open on purpose.
+3. Then close 22 in the security groups too (mairie360/Infra `ssh_bootstrap_cidrs`
+   empty, the default): not before step 2, or nobody gets in.
+
+`k8s_node` also writes `/etc/ssh/sshd_config.d/00-mairie360.conf` (keys only, no
+root login); `playbooks/verify.yml` reports `public-ssh`, `sshd-password` and
+`sshd-root`, and ignores the team's peers in the handshake check (a laptop is
+not always connected).

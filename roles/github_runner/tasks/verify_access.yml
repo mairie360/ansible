@@ -72,15 +72,16 @@
       - run
       - "{{ github_runner_probe_prefix }}allow"
       - "--image={{ github_runner_probe_image }}"
-      - "--labels=app.kubernetes.io/component={{ item }}"
+      - "--labels={{ item }}"
       - --restart=Never
       - '--overrides={"apiVersion":"v1","spec":{"automountServiceAccountToken":false}}'
       - --dry-run=server
       - --
       - curl
       - -sf
-      - "http://{{ github_runner_env }}-core-api:3000/health"
-  loop: "{{ github_runner_probe_components }}"
+      - "http://{{ github_runner_env }}-mairie360-api:3000/health"
+  # Each component alone, then each app next to a component (verify.sh step 9).
+  loop: "{{ github_runner_probe_label_sets }}"
   register: github_runner_probe_allowed
   changed_when: false
 
@@ -104,6 +105,8 @@
     - { name: "not-a-probe", image: "{{ github_runner_probe_image }}", extra: ["{{ no_token }}"] }
     # impersonating an API (reaches Postgres)
     - { name: "{{ probe }}", image: "{{ github_runner_probe_image }}", extra: ["--labels=app.kubernetes.io/component=api", "{{ no_token }}"] }
+    # impersonating an API through its app label (MAIR-1423)
+    - { name: "{{ probe }}", image: "{{ github_runner_probe_image }}", extra: ["--labels=app=mairie360-api,app.kubernetes.io/component=bff", "{{ no_token }}"] }
     # env
     - { name: "{{ probe }}", image: "{{ github_runner_probe_image }}", extra: ["--env=A=b", "{{ no_token }}"] }
     # a lifecycle hook (the kubelet runs its command in the container)

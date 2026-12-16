@@ -25,6 +25,39 @@
          | difference(ansible_play_hosts_all) | join(', ') }}.
       Use --limit '{{ org_group }}_argocd:{{ org_group }}_instances'.
 
+# A peer with the address of a machine, or two peers on one address, would
+# take that address's traffic away from its owner.
+- name: Check the team's peers
+  ansible.builtin.assert:
+    that:
+      - item.name is defined and item.public_key is defined and item.wg_ip is defined
+      - item.name is string and item.name | trim | length > 0
+      - item.public_key is string and item.public_key | trim | length > 0
+      - item.wg_ip not in machine_wg_ips
+      - wireguard_admin_peers | selectattr('wg_ip', 'equalto', item.wg_ip) | list | length == 1
+      - wireguard_admin_peers | selectattr('public_key', 'equalto', item.public_key) | list | length == 1
+    fail_msg: "wireguard_admin_peers: {{ item.name | default('?') }} needs name, public_key and a wg_ip of its own, outside the machines' ones."
+  loop: "{{ wireguard_admin_peers }}"
+  loop_control:
+    label: "{{ item.name | default('?') }}"
+  vars:
+    machine_wg_ips: "{{ (groups[org_group ~ '_argocd'] + groups[org_group ~ '_instances'] | default([])) | map('extract', hostvars, 'wg_ip') | list }}"
+  when: inventory_hostname in groups[org_group ~ '_argocd']
+
+# The instances dial the hub on this address: inside the tunnel it can never
+# handshake (the packets would route into wg0 itself).
+- name: Check the hub's public endpoint
+  ansible.builtin.assert:
+    that:
+      - hub_endpoint != hostvars[groups[org_group ~ '_argocd'][0]].wg_ip
+    fail_msg: >-
+      The hub's endpoint is its tunnel address {{ hub_endpoint }}. Once its
+      ansible_host is its wg_ip, set wg_endpoint on {{ groups[org_group ~ '_argocd'][0] }}
+      to its public address, or the instances' tunnels cannot handshake.
+  vars:
+    hub_endpoint: "{{ hostvars[groups[org_group ~ '_argocd'][0]].wg_endpoint | default(hostvars[groups[org_group ~ '_argocd'][0]].ansible_host) }}"
+  when: inventory_hostname in groups[org_group ~ '_instances'] | default([])
+
 - name: Installer WireGuard
   ansible.builtin.apt:
     name: wireguard
@@ -69,6 +102,23 @@
 # play : c'est ce qui permet au serveur de connaître les clés publiques de ses
 # pairs sans les stocker sur le contrôleur.
 
+# WireGuard does not reject a repeated PublicKey: the team peer, written after
+# the machine's, would replace its AllowedIPs and cut that machine off the hub.
+# Checked here because the machine keys only exist once every host has read its own.
+- name: Check that no team key is a machine key
+  ansible.builtin.assert:
+    that:
+      - item.public_key | trim not in machine_public_keys
+    fail_msg: "wireguard_admin_peers: {{ item.name }} uses the public key of a machine of the group."
+  loop: "{{ wireguard_admin_peers }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    machine_public_keys: >-
+      {{ (groups[org_group ~ '_argocd'] + groups[org_group ~ '_instances'] | default([]))
+         | map('extract', hostvars, 'wg_public_key') | map('trim') | list }}
+  when: inventory_hostname in groups[org_group ~ '_argocd']
+
 - name: Écrire la configuration WireGuard
   ansible.builtin.template:
     src: wg0.conf.j2
@@ -99,19 +149,12 @@
 - name: Appliquer immédiatement un changement de configuration
   ansible.builtin.meta: flush_handlers
 
-# --- Fermeture du SSH public --------------------------------------------------
-# Seulement quand wireguard_close_public_ssh=true ET que le tunnel répond.
+# --- Public SSH --------------------------------------------------------------
+# Closed only on a machine this run reaches through the tunnel (ansible_host is
+# its wg_ip): the operator is then known to get in without it. On a run over the
+# public address (a new machine) it stays, with a warning.
 
-- name: Vérifier que le tunnel répond avant de fermer le SSH public
-  ansible.builtin.command: "ping -c 2 -W 2 {{ hostvars[groups[org_group ~ '_argocd'][0]].wg_ip }}"
-  register: wg_ping
-  changed_when: false
-  failed_when: false
-  when:
-    - wireguard_close_public_ssh | bool
-    - inventory_hostname not in groups[org_group ~ '_argocd']
-
-- name: Fermer le SSH public
+- name: Close public SSH
   community.general.ufw:
     rule: allow
     port: "22"
@@ -120,4 +163,15 @@
     delete: true
   when:
     - wireguard_close_public_ssh | bool
-    - inventory_hostname in groups[org_group ~ '_argocd'] or wg_ping.rc | default(1) == 0
+    - ansible_host == wg_ip
+
+- name: Say why public SSH stays open
+  ansible.builtin.debug:
+    msg: >-
+      Public SSH stays open on {{ inventory_hostname }}: this run reached it over
+      {{ ansible_host }}, not its tunnel address {{ wg_ip }}. Once you get in over
+      the tunnel (inventory: ansible_host = wg_ip, and for an instance
+      ansible_ssh_common_args: -J <user>@<hub wg_ip>), run phase1b again.
+  when:
+    - wireguard_close_public_ssh | bool
+    - ansible_host != wg_ip
