@@ -18,8 +18,11 @@ image_updater_services:
 
   # The Postgres server image (a new tag restarts the StatefulSet) and the
   # migrations, applied by the Liquibase Sync hook on the next sync.
+  # The hook Job is deleted once it succeeds, so its image drops out of the
+  # Application and the updater would skip it: force_update keeps it moving
+  # with the database.
   - { alias: database,        image: ghcr.io/mairie360/database,            path: database }
-  - { alias: liquibase,       image: ghcr.io/mairie360/liquibase-migrations, path: liquibase }
+  - { alias: liquibase,       image: ghcr.io/mairie360/liquibase-migrations, path: liquibase, force_update: true }
 
 # Environments followed by argocd-image-updater, by environment name. An
 # environment NOT listed gets no ImageUpdater: its images are exactly the tags

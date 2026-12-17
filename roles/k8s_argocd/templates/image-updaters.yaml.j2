@@ -50,6 +50,10 @@ spec:
 {% for svc in image_updater_services %}
         - alias: {{ svc.alias }}
           imageName: {{ svc.image }}
+{% if svc.force_update | default(false) %}
+          commonUpdateSettings:
+            forceUpdate: true
+{% endif %}
           manifestTargets:
             helm:
               name: {{ svc.path }}.image.repository

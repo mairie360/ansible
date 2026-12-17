@@ -108,6 +108,17 @@
         images: "{{ refs | map(attribute='imageName') | list }}"
         helm_tags: "{{ refs | map(attribute='manifestTargets.helm.tag') | list }}"
 
+    # The Liquibase Job is deleted after success: without forceUpdate the
+    # updater moves database but leaves its migrations behind.
+    - name: "MAIR-1272: liquibase is updated even when its image is not running"
+      ansible.builtin.assert:
+        that:
+          - refs | selectattr('alias', 'equalto', 'liquibase') | map(attribute='commonUpdateSettings.forceUpdate') | list == [true, true]
+          - refs | rejectattr('alias', 'equalto', 'liquibase') | selectattr('commonUpdateSettings', 'defined') | list | length == 0
+        fail_msg: "{{ refs | to_json }}"
+      vars:
+        refs: "{{ updaters | map(attribute='spec.applicationRefs') | flatten | map(attribute='images') | flatten }}"
+
     - name: "MAIR-1272: compliance-api is followed under its instance key"
       ansible.builtin.assert:
         that:
