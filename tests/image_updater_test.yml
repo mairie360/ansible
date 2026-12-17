@@ -119,6 +119,20 @@
       vars:
         refs: "{{ updaters | map(attribute='spec.applicationRefs') | flatten | map(attribute='images') | flatten }}"
 
+    # A per-image commonUpdateSettings replaces the common one: without the
+    # strategy and the tag filter the updater finds no liquibase tag at all.
+    - name: "MAIR-1272: a per-image setting keeps the environment's strategy and tags"
+      ansible.builtin.assert:
+        that:
+          - own.commonUpdateSettings.updateStrategy == item.spec.commonUpdateSettings.updateStrategy
+          - own.commonUpdateSettings.allowTags == item.spec.commonUpdateSettings.allowTags
+        fail_msg: "{{ item.metadata.name }}: {{ own | to_json }}"
+      loop: "{{ updaters }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+      vars:
+        own: "{{ item.spec.applicationRefs[0].images | selectattr('alias', 'equalto', 'liquibase') | first }}"
+
     - name: "MAIR-1272: compliance-api is followed under its instance key"
       ansible.builtin.assert:
         that:
