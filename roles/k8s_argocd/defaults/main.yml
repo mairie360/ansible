@@ -10,6 +10,9 @@ image_updater_services:
   # former per-domain services are retired (Deploiment docs/en/merged-platform.md).
   - { alias: auth-api,        image: ghcr.io/mairie360/auth-api,            path: APIs.instances.auth-api }
   - { alias: mairie360-api,   image: ghcr.io/mairie360/mairie360-api,       path: APIs.instances.mairie360-api }
+  # Only deployed where global.compliance is enabled: elsewhere the image is
+  # not in the Application and the updater skips it.
+  - { alias: compliance-api,  image: ghcr.io/mairie360/compliance-api,      path: APIs.instances.compliance-api }
   - { alias: mairie360-bff,   image: ghcr.io/mairie360/bff-mairie360,       path: BFFs.instances.mairie360-bff }
   - { alias: mairie360-front, image: ghcr.io/mairie360/mairie360-front,     path: Fronts.instances.mairie360-front }
 
