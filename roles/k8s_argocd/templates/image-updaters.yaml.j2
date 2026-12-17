@@ -50,6 +50,14 @@ spec:
 {% for svc in image_updater_services %}
         - alias: {{ svc.alias }}
           imageName: {{ svc.image }}
+{% if svc.force_update | default(false) %}
+          # A per-image block replaces the common one, it is not merged:
+          # repeat the policy or the image falls back to semver, any tag.
+          commonUpdateSettings:
+            updateStrategy: {{ policy.strategy | to_json }}
+            allowTags: {{ policy.allow_tags | to_json }}
+            forceUpdate: true
+{% endif %}
           manifestTargets:
             helm:
               name: {{ svc.path }}.image.repository

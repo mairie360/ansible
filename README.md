@@ -473,7 +473,9 @@ reverted and shown as drift.
 | staging | argocd-image-updater, newest `X.Y.Z-rc.N` (or `staging-<sha>` from the previous CICD major, MAIR-1272) | a commit on the `staging` branch into `clusters/<org>/instances/staging/images.yaml` (read after `values.yaml`); deployed at the next hand sync of staging |
 | prod, clients | nobody: no `ImageUpdater` | the tags pinned in `clusters/_base/prod.yaml`, moved by a reviewed commit and a `Promote` |
 
-Every service is tracked, `database` and `liquibase-migrations` included. The
+Every service is tracked, `database` and `liquibase-migrations` included
+(`liquibase-migrations` with `forceUpdate`: its hook Job is deleted after
+success, so its image is not in the Application). The
 policies live in `image_updater_policies` (`roles/k8s_argocd/defaults/main.yml`).
 The write-back needs a fine-grained token on `mairie360/Deploiment` (contents
 and pull requests read/write): `DEPLOIMENT_GIT_USER` / `DEPLOIMENT_GIT_TOKEN`,

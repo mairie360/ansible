@@ -108,6 +108,42 @@
         images: "{{ refs | map(attribute='imageName') | list }}"
         helm_tags: "{{ refs | map(attribute='manifestTargets.helm.tag') | list }}"
 
+    # The Liquibase Job is deleted after success: without forceUpdate the
+    # updater moves database but leaves its migrations behind.
+    - name: "MAIR-1272: liquibase is updated even when its image is not running"
+      ansible.builtin.assert:
+        that:
+          - refs | selectattr('alias', 'equalto', 'liquibase') | map(attribute='commonUpdateSettings.forceUpdate') | list == [true, true]
+          - refs | rejectattr('alias', 'equalto', 'liquibase') | selectattr('commonUpdateSettings', 'defined') | list | length == 0
+        fail_msg: "{{ refs | to_json }}"
+      vars:
+        refs: "{{ updaters | map(attribute='spec.applicationRefs') | flatten | map(attribute='images') | flatten }}"
+
+    # A per-image commonUpdateSettings replaces the common one: without the
+    # strategy and the tag filter the updater finds no liquibase tag at all.
+    - name: "MAIR-1272: a per-image setting keeps the environment's strategy and tags"
+      ansible.builtin.assert:
+        that:
+          - own.commonUpdateSettings.updateStrategy == item.spec.commonUpdateSettings.updateStrategy
+          - own.commonUpdateSettings.allowTags == item.spec.commonUpdateSettings.allowTags
+        fail_msg: "{{ item.metadata.name }}: {{ own | to_json }}"
+      loop: "{{ updaters }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+      vars:
+        own: "{{ item.spec.applicationRefs[0].images | selectattr('alias', 'equalto', 'liquibase') | first }}"
+
+    - name: "MAIR-1272: compliance-api is followed under its instance key"
+      ansible.builtin.assert:
+        that:
+          - "'ghcr.io/mairie360/compliance-api' in images"
+          - "'APIs.instances.compliance-api.image.tag' in helm_tags"
+        fail_msg: "{{ helm_tags | join(', ') }}"
+      vars:
+        refs: "{{ updaters | map(attribute='spec.applicationRefs') | flatten | map(attribute='images') | flatten }}"
+        images: "{{ refs | map(attribute='imageName') | list }}"
+        helm_tags: "{{ refs | map(attribute='manifestTargets.helm.tag') | list }}"
+
     - name: The ApplicationSet reads images.yaml after values.yaml, before the secrets
       ansible.builtin.assert:
         that: files[1:] == ['values.yaml', 'images.yaml', 'secrets.yaml']
