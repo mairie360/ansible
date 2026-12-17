@@ -239,6 +239,8 @@ def resolve_external_secrets(env_names, explicit, environment, vault_values, vau
 BUCKET_KEY_FIELDS = {
     "backup_s3_key": {"access_key": "backup_access_key_id", "secret_key": "backup_secret_access_key"},
     "elearning_s3_key": {"access_key": "s3_access_key", "secret_key": "s3_secret_key"},
+    # MAIR-1274: read-only key of the document templates bucket (mairie360-api).
+    "templates_s3_key": {"access_key": "templates_access_key", "secret_key": "templates_secret_key"},
 }
 
 

@@ -459,6 +459,10 @@
     AWS_SECRET_ACCESS_KEY: "{{ resolved_secrets.backup_secret_access_key }}"
     COCKPIT_TOKEN: "{{ resolved_secrets.cockpit_token }}"
     ADMIN_EMAIL: "{{ resolved_secrets.admin_email }}"
+    # MAIR-1275: empty when the vault has no key yet, then kept from the
+    # instance or left out by seal-secrets.sh.
+    TEMPLATES_S3_ACCESS_KEY: "{{ resolved_secrets.templates_access_key }}"
+    TEMPLATES_S3_SECRET_KEY: "{{ resolved_secrets.templates_secret_key }}"
     # MAIR-599: always set, so seal-secrets.sh never generates them itself.
     RESTIC_PASSWORD: "{{ generated_seal.restic_password }}"
     ADMIN_PASSWORD: "{{ generated_seal.admin_password }}"

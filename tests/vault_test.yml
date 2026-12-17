@@ -162,6 +162,7 @@
             {"id": "id-backup-key", "name": "backup-s3-key", "path": "/mairie360/dev", "project_id": "test-project",
              "versions": [{"revision": 1, "data": "{{ '{"access_key": "SCWBACKUP", "secret_key": "bk-secret"}' | b64encode }}", "description": "SCWBACKUP"}]},
             {"id": "id-elearning-key", "name": "elearning-s3-key", "path": "/mairie360/dev", "project_id": "test-project", "versions": []},
+            {"id": "id-templates-key", "name": "templates-s3-key", "path": "/mairie360/dev", "project_id": "test-project", "versions": []},
             {"id": "id-prod", "name": "restic-password", "path": "/mairie360/prod", "project_id": "test-project", "versions": []}
           ]}
 
@@ -193,7 +194,8 @@
             that: >-
               vault_ids == {'restic-password': 'id-restic', 'admin-password': 'id-admin', 'sealing-keys': 'id-keys',
                             'resend-api-key': 'id-resend', 'cockpit-token': 'id-cockpit',
-                            'backup-s3-key': 'id-backup-key', 'elearning-s3-key': 'id-elearning-key'}
+                            'backup-s3-key': 'id-backup-key', 'elearning-s3-key': 'id-elearning-key',
+                            'templates-s3-key': 'id-templates-key'}
             fail_msg: "{{ vault_ids | to_json }}"
 
         - name: Read the generated secrets
@@ -207,7 +209,7 @@
               vault_values == {'restic_password': '', 'admin_password': 'admin-in-vault',
                                'resend_api_key': 're-in-vault', 'cockpit_token': '',
                                'backup_s3_key': '{"access_key": "SCWBACKUP", "secret_key": "bk-secret"}',
-                               'elearning_s3_key': ''}
+                               'elearning_s3_key': '', 'templates_s3_key': ''}
             fail_msg: "{{ vault_values | to_json }}"
 
         # MAIR-619: the per-bucket key Infra issued fills the backup variables;
@@ -394,7 +396,7 @@
               ansible.builtin.assert:
                 that:
                   - ansible_failed_result.msg is search('terraform apply')
-                  - ansible_failed_result.msg is search('admin-password, backup-s3-key, cockpit-token, elearning-s3-key, resend-api-key, sealing-keys')
+                  - ansible_failed_result.msg is search('admin-password, backup-s3-key, cockpit-token, elearning-s3-key, resend-api-key, sealing-keys, templates-s3-key')
                 fail_msg: "{{ ansible_failed_result.msg }}"
 
         - name: A wrong API key stops the play
