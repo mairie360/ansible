@@ -36,8 +36,8 @@ spec:
       # Base branch of the pull requests (PR mode takes no "base:target").
       branch: {{ deploiment_repo_branch | to_json }}
 {% else %}
-      # Commits pushed straight onto this branch.
-      branch: {{ policy.branch | to_json }}
+      # Commits pushed straight onto this branch (dev: the revision it follows).
+      branch: {{ (policy.branch | default(deploiment_repo_branch)) | to_json }}
 {% endif %}
       writeBackTarget: {{ ('helmvalues:/clusters/' ~ org_id ~ '/instances/' ~ env ~ '/' ~ (policy.target | default('values.yaml'))) | to_json }}
 {% if policy.pull_request | default(true) %}
