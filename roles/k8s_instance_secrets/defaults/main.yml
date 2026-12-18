@@ -92,6 +92,12 @@ vault_entries:
   # TEMPLATES_S3_SECRET_KEY of mairie360-api. (templates-publish-s3-key, the
   # key of the publication CI, is never read here.)
   templates_s3_key: templates-s3-key
+# Entries an instance may not have yet: their absence does not stop the play
+# and their value reads as ''. The templates key is optional because
+# mairie360-api serves the templates of its binary without it (MAIR-1275), and
+# an instance created before MAIR-1274 has no such secret until
+# `terraform apply`.
+vault_optional_entries: [templates_s3_key]
 # Values read from the vault by tasks/vault_read.yml (sealing keys apart).
 vault_value_keys: [restic_password, admin_password, resend_api_key, cockpit_token, backup_s3_key, elearning_s3_key, templates_s3_key]
 # External secrets (instance_secret_env keys) the vault keeps (MAIR-803).

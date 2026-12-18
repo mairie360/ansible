@@ -523,7 +523,9 @@ one that reaches the instance API server, through the tunnel. For each instance:
   instance is kept, else **a prompt** (empty to skip). The read-only key of the
   document templates bucket (`templates-s3-key`, MAIR-1274, `TEMPLATES_S3_*` of
   mairie360-api) comes from the vault or the instance only, never a prompt:
-  without it the API renders with the templates of its binary. The backup bucket keys are only asked
+  without it the API renders with the templates of its binary, and an instance
+  whose vault has no `templates-s3-key` yet is sealed all the same (the only
+  optional secret of the vault, `vault_optional_entries`). The backup bucket keys are only asked
   when `backup.enabled` is true in the instance values, and the Scaleway
   Cockpit token (`COCKPIT_TOKEN`, MAIR-131, read by the OpenTelemetry
   Collector) when `global.observability.enabled` is;

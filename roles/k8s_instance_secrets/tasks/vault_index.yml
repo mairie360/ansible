@@ -3,7 +3,8 @@
 # The instance's secrets in the vault (MAIR-617)
 #
 # They are created by Terraform (mairie360/Infra, modules/instance), never
-# by this role: a missing one stops the play before anything is sealed.
+# by this role: a missing one stops the play before anything is sealed,
+# except the vault_optional_entries, which read as '' (vault_read.yml).
 # Sets vault_ids {secret name: id}.
 # =============================================================================
 
@@ -35,4 +36,7 @@
       run `terraform apply` in mairie360/Infra (orgs/{{ org_id }}) first.
       This role never creates them, and nothing is created by hand (MAIR-617).
   vars:
-    vault_missing: "{{ vault_ids | vault_missing(vault_entries.values() | list) }}"
+    vault_missing: >-
+      {{ vault_ids | vault_missing(vault_entries | dict2items
+                                   | rejectattr('key', 'in', vault_optional_entries)
+                                   | map(attribute='value') | list) }}
