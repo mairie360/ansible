@@ -8,7 +8,8 @@
 #   - credentials: environment, then scw CLI profile, vault_project_id first;
 #     none at all stops the play;
 #   - the secrets are looked up, never created: a missing one stops the play
-#     and asks for `terraform apply`; a wrong API key stops it too;
+#     and asks for `terraform apply` (the optional templates key reads as ''
+#     instead, MAIR-1274); a wrong API key stops it too;
 #   - the latest version is read, '' when a secret has none;
 #   - versions are written then read back, archives before the final value;
 #   - one version per sealing key, nothing added on a second run.
@@ -162,7 +163,16 @@
             {"id": "id-backup-key", "name": "backup-s3-key", "path": "/mairie360/dev", "project_id": "test-project",
              "versions": [{"revision": 1, "data": "{{ '{"access_key": "SCWBACKUP", "secret_key": "bk-secret"}' | b64encode }}", "description": "SCWBACKUP"}]},
             {"id": "id-elearning-key", "name": "elearning-s3-key", "path": "/mairie360/dev", "project_id": "test-project", "versions": []},
-            {"id": "id-prod", "name": "restic-password", "path": "/mairie360/prod", "project_id": "test-project", "versions": []}
+            {"id": "id-templates-key", "name": "templates-s3-key", "path": "/mairie360/dev", "project_id": "test-project", "versions": []},
+            {"id": "id-prod", "name": "restic-password", "path": "/mairie360/prod", "project_id": "test-project", "versions": []},
+            {"id": "st-restic", "name": "restic-password", "path": "/mairie360/staging", "project_id": "test-project", "versions": []},
+            {"id": "st-admin", "name": "admin-password", "path": "/mairie360/staging", "project_id": "test-project", "versions": []},
+            {"id": "st-keys", "name": "sealing-keys", "path": "/mairie360/staging", "project_id": "test-project", "versions": []},
+            {"id": "st-resend", "name": "resend-api-key", "path": "/mairie360/staging", "project_id": "test-project", "versions": []},
+            {"id": "st-cockpit", "name": "cockpit-token", "path": "/mairie360/staging", "project_id": "test-project", "versions": []},
+            {"id": "st-backup-key", "name": "backup-s3-key", "path": "/mairie360/staging", "project_id": "test-project", "versions": []},
+            {"id": "st-elearning-key", "name": "elearning-s3-key", "path": "/mairie360/staging", "project_id": "test-project",
+             "versions": [{"revision": 1, "data": "{{ '{"access_key": "SCWLEARN", "secret_key": "el-secret"}' | b64encode }}", "description": "SCWLEARN"}]}
           ]}
 
     - name: Start the stand-in Secret Manager
@@ -193,7 +203,8 @@
             that: >-
               vault_ids == {'restic-password': 'id-restic', 'admin-password': 'id-admin', 'sealing-keys': 'id-keys',
                             'resend-api-key': 'id-resend', 'cockpit-token': 'id-cockpit',
-                            'backup-s3-key': 'id-backup-key', 'elearning-s3-key': 'id-elearning-key'}
+                            'backup-s3-key': 'id-backup-key', 'elearning-s3-key': 'id-elearning-key',
+                            'templates-s3-key': 'id-templates-key'}
             fail_msg: "{{ vault_ids | to_json }}"
 
         - name: Read the generated secrets
@@ -207,7 +218,7 @@
               vault_values == {'restic_password': '', 'admin_password': 'admin-in-vault',
                                'resend_api_key': 're-in-vault', 'cockpit_token': '',
                                'backup_s3_key': '{"access_key": "SCWBACKUP", "secret_key": "bk-secret"}',
-                               'elearning_s3_key': ''}
+                               'elearning_s3_key': '', 'templates_s3_key': ''}
             fail_msg: "{{ vault_values | to_json }}"
 
         # MAIR-619: the per-bucket key Infra issued fills the backup variables;
@@ -394,8 +405,34 @@
               ansible.builtin.assert:
                 that:
                   - ansible_failed_result.msg is search('terraform apply')
-                  - ansible_failed_result.msg is search('admin-password, backup-s3-key, cockpit-token, elearning-s3-key, resend-api-key, sealing-keys')
+                  - ansible_failed_result.msg is search('admin-password, backup-s3-key, cockpit-token, elearning-s3-key, resend-api-key, sealing-keys under')
+                  - ansible_failed_result.msg is not search('templates-s3-key')
                 fail_msg: "{{ ansible_failed_result.msg }}"
+
+        # MAIR-1274: an instance whose templates key Terraform did not create
+        # yet is sealed all the same, mairie360-api serving its own templates.
+        - name: Find the secrets of an instance without the templates key
+          ansible.builtin.include_role:
+            name: k8s_instance_secrets
+            tasks_from: vault_index.yml
+          vars:
+            env_name: staging
+
+        - name: Read the secrets of an instance without the templates key
+          ansible.builtin.include_role:
+            name: k8s_instance_secrets
+            tasks_from: vault_read.yml
+          vars:
+            env_name: staging
+
+        - name: The missing templates key reads as empty, the other values are read
+          ansible.builtin.assert:
+            that:
+              - "'templates-s3-key' not in vault_ids"
+              - vault_values.templates_s3_key == ''
+              - (vault_values.elearning_s3_key | from_json).access_key == 'SCWLEARN'
+              - (vault_values | vault_bucket_keys).templates_access_key | default('') == ''
+            fail_msg: "{{ vault_ids | to_json }}"
 
         - name: A wrong API key stops the play
           block:

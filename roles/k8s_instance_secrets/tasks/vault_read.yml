@@ -6,14 +6,22 @@
 # `latest_enabled` would return an archive left enabled by a run that stopped
 # between writing it and writing the current value. Archives such a run left
 # enabled are disabled here, so `latest_enabled` is the current value again.
-# Sets vault_values {key of vault_value_keys: value}, '' when absent.
+# Sets vault_values {key of vault_value_keys: value}, '' when absent; an
+# optional entry the vault does not have (vault_optional_entries) reads as ''.
+- name: Keep the values whose secret is in the vault
+  ansible.builtin.set_fact:
+    vault_present_keys: >-
+      {{ vault_value_keys | select('in', vault_entries | dict2items
+                                   | selectattr('value', 'in', vault_ids)
+                                   | map(attribute='key') | list) | list }}
+
 - name: List the versions of the generated secrets in the vault
   ansible.builtin.uri:
     url: "{{ vault_api_url }}/secrets/{{ vault_ids[vault_entries[item]] }}/versions?page_size=100"
     headers:
       X-Auth-Token: "{{ vault_auth.secret_key }}"
     return_content: true
-  loop: "{{ vault_value_keys }}"
+  loop: "{{ vault_present_keys }}"
   delegate_to: localhost
   become: false
   register: vault_versions
@@ -33,7 +41,7 @@
 
 - name: Pick the current version of each generated secret
   ansible.builtin.set_fact:
-    vault_revisions: "{{ vault_versions.results | vault_current_revisions(vault_value_keys) }}"
+    vault_revisions: "{{ vault_versions.results | vault_current_revisions(vault_present_keys) }}"
   no_log: true
 
 - name: Disable the archives an interrupted run left enabled
@@ -44,7 +52,7 @@
       X-Auth-Token: "{{ vault_auth.secret_key }}"
     body_format: json
     body: {}
-  loop: "{{ vault_versions.results | vault_stale_archives(vault_value_keys, vault_revisions) }}"
+  loop: "{{ vault_versions.results | vault_stale_archives(vault_present_keys, vault_revisions) }}"
   loop_control:
     label: "{{ vault_entries[item.key] }} revision {{ item.revision }}"
   delegate_to: localhost
@@ -57,7 +65,7 @@
     headers:
       X-Auth-Token: "{{ vault_auth.secret_key }}"
     return_content: true
-  loop: "{{ vault_value_keys }}"
+  loop: "{{ vault_present_keys }}"
   when: vault_revisions[item] is not none
   delegate_to: localhost
   become: false
@@ -67,8 +75,9 @@
 - name: Keep the generated secrets stored in the vault
   ansible.builtin.set_fact:
     vault_values: >-
-      {{ dict(vault_reads.results | map(attribute='item')
+      {{ dict(vault_value_keys | zip([''] * (vault_value_keys | length)))
+         | combine(dict(vault_reads.results | map(attribute='item')
               | zip(vault_reads.results
                     | map(attribute='json', default={}) | map(attribute='data', default='')
-                    | map('b64decode'))) }}
+                    | map('b64decode')))) }}
   no_log: true

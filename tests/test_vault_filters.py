@@ -349,6 +349,10 @@ class BucketKeys(unittest.TestCase):
             "s3_access_key": "SCWLEARN", "s3_secret_key": "el",
         })
 
+    def test_the_templates_key_fills_the_variables_of_mairie360_api(self):
+        got = vault.vault_bucket_keys({"templates_s3_key": '{"access_key": "SCWTPL", "secret_key": "tp"}'})
+        self.assertEqual(got, {"templates_access_key": "SCWTPL", "templates_secret_key": "tp"})
+
     def test_missing_empty_or_malformed_versions_give_nothing(self):
         self.assertEqual(vault.vault_bucket_keys({}), {})
         self.assertEqual(vault.vault_bucket_keys({"backup_s3_key": "", "elearning_s3_key": "not json"}), {})
@@ -371,6 +375,11 @@ class BucketKeys(unittest.TestCase):
         self.assertNotIn("backup_s3_key", defaults["vault_external_keys"])
         self.assertNotIn("elearning_s3_key", defaults["vault_external_keys"])
         self.assertEqual(defaults["vault_entries"]["backup_s3_key"], "backup-s3-key", "name of mairie360/Infra modules/instance")
+        # MAIR-1274: the read-only key of the templates bucket, never prompted nor written here.
+        self.assertEqual(defaults["vault_entries"]["templates_s3_key"], "templates-s3-key", "name of mairie360/Infra modules/instance")
+        self.assertIn("templates_s3_key", defaults["vault_value_keys"])
+        self.assertNotIn("templates_s3_key", defaults["vault_external_keys"])
+        self.assertEqual(defaults["instance_secret_env"]["templates_access_key"], "TEMPLATES_S3_ACCESS_KEY")
         self.assertEqual(defaults["vault_entries"]["elearning_s3_key"], "elearning-s3-key")
 
 

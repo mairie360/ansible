@@ -39,6 +39,12 @@ instance_secret_env:
   backup_secret_access_key: AWS_SECRET_ACCESS_KEY
   cockpit_token: COCKPIT_TOKEN
   admin_email: ADMIN_EMAIL
+  # MAIR-1275: read-only key of the document templates bucket of
+  # mairie360-api. Never prompted: without it the instance keeps rendering
+  # with the templates of the API binary (Deploiment global.templatesBucket
+  # stays empty).
+  templates_access_key: TEMPLATES_S3_ACCESS_KEY
+  templates_secret_key: TEMPLATES_S3_SECRET_KEY
 
 # Where the generated secrets.yaml is copied back: the Deploiment checkout
 # next to this repo (Devops/ansible + Devops/Deploiment).
@@ -82,8 +88,18 @@ vault_entries:
   # CronJob, elearning_s3_key S3_ACCESS_KEY / S3_SECRET_KEY of elearning-api.
   backup_s3_key: backup-s3-key
   elearning_s3_key: elearning-s3-key
+  # MAIR-1274: read-only key of the templates bucket, TEMPLATES_S3_ACCESS_KEY /
+  # TEMPLATES_S3_SECRET_KEY of mairie360-api. (templates-publish-s3-key, the
+  # key of the publication CI, is never read here.)
+  templates_s3_key: templates-s3-key
+# Entries an instance may not have yet: their absence does not stop the play
+# and their value reads as ''. The templates key is optional because
+# mairie360-api serves the templates of its binary without it (MAIR-1275), and
+# an instance created before MAIR-1274 has no such secret until
+# `terraform apply`.
+vault_optional_entries: [templates_s3_key]
 # Values read from the vault by tasks/vault_read.yml (sealing keys apart).
-vault_value_keys: [restic_password, admin_password, resend_api_key, cockpit_token, backup_s3_key, elearning_s3_key]
+vault_value_keys: [restic_password, admin_password, resend_api_key, cockpit_token, backup_s3_key, elearning_s3_key, templates_s3_key]
 # External secrets (instance_secret_env keys) the vault keeps (MAIR-803).
 vault_external_keys: [resend_api_key, cockpit_token]
 # Versions Secret Manager keeps per secret, disabled ones included (Scaleway
