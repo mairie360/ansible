@@ -469,7 +469,7 @@ reverted and shown as drift.
 
 | Environment | Who moves the image tags | Where |
 |---|---|---|
-| dev | argocd-image-updater, newest `X.Y.Z-dev.N` (or `dev-<sha>` from the previous CICD major, MAIR-1272) | a `chore(deps)` PR on `main` editing `clusters/<org>/instances/dev/values.yaml`, auto-merged by Deploiment's `image-updater-automerge` workflow once CI passes |
+| dev | argocd-image-updater, newest `X.Y.Z-dev.N` (or `dev-<sha>` from the previous CICD major, MAIR-1272) | a direct `chore(deps)` commit on `main` editing `clusters/<org>/instances/dev/values.yaml` (the write-back account is a bypass actor of main's ruleset) |
 | staging | argocd-image-updater, newest `X.Y.Z-rc.N` (or `staging-<sha>` from the previous CICD major, MAIR-1272) | a commit on the `staging` branch into `clusters/<org>/instances/staging/images.yaml` (read after `values.yaml`); deployed at the next hand sync of staging |
 | prod, clients | nobody: no `ImageUpdater` | the tags pinned in `clusters/_base/prod.yaml`, moved by a reviewed commit and a `Promote` |
 
@@ -478,7 +478,7 @@ Every service is tracked, `database` and `liquibase-migrations` included
 success, so its image is not in the Application). The
 policies live in `image_updater_policies` (`roles/k8s_argocd/defaults/main.yml`).
 The write-back needs a fine-grained token on `mairie360/Deploiment` (contents
-and pull requests read/write): `DEPLOIMENT_GIT_USER` / `DEPLOIMENT_GIT_TOKEN`,
+read/write): `DEPLOIMENT_GIT_USER` / `DEPLOIMENT_GIT_TOKEN`,
 else the `argocd/deploiment-git-creds` already on the Argo CD machine, else a
 prompt.
 
