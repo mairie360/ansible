@@ -5,7 +5,7 @@
 # S'applique à UNE machine par groupe (`<org>_argocd`).
 #
 # This role installs Argo CD and bootstraps it. It installs NEITHER
-# cert-manager, NOR the ingress controller (ingress-nginx or Traefik), NOR a
+# cert-manager, NOR the ingress controller (Traefik), NOR a
 # ClusterIssuer: Argo CD deploys all of them on the instances, from the
 # Deploiment repo. Installing them here would create a duplicate conflicting
 # with the AppSets (different versions, competing CRDs), which is exactly

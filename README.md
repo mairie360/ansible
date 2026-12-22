@@ -43,34 +43,20 @@ the same reason: the controller version is pinned in `Deploiment`.
 
 ## Ingress controller per instance (MAIR-260)
 
-ingress-nginx was retired upstream in March 2026; `Deploiment` replaces it
-with a pinned Traefik (`bootstrap/appsets/traefik-appset.yaml`,
-`docs/adr/0001-replace-ingress-nginx.md`). Only one controller can own ports
-80/443 of a machine (ServiceLB), so each instance machine says which one it
-runs with `ingress_controller` (`nginx` by default, set in
-`inventory/group_vars/all.yml`). Phase 3 writes it as the Argo CD cluster
-label `mairie360.fr/ingress`: the Traefik AppSet takes `traefik`, the
-ingress-nginx AppSet everything else.
+Every instance runs Traefik, pinned in `Deploiment`
+(`bootstrap/appsets/traefik-appset.yaml`). ingress-nginx, retired upstream in
+March 2026, is gone from it (`docs/adr/0001-replace-ingress-nginx.md`,
+MAIR-1465, MAIR-1470): there is no way back to it from here.
 
-### Switching an instance to Traefik
-
-Full procedure, verification and rollback: `docs/adr/0001-replace-ingress-nginx.md`
-in `Deploiment`. The ansible part:
+`ingress_controller` (`traefik` in `inventory/group_vars/all.yml`, the only
+value phase 3 accepts) is written as the Argo CD cluster label
+`mairie360.fr/ingress`, which the Traefik AppSet selects on: a machine
+without that label gets no ingress controller. To re-apply the cluster labels
+alone:
 
 ```bash
-# 1. inventory/hosts.example.yml, on the instance host (dev first), then
-#    `python3 scripts/restore-inventory.py --force` (MAIR-800):
-#      mairie360-dev:
-#        ...
-#        ingress_controller: traefik
-# 2. Re-apply the cluster labels only (no other task runs):
 ansible-playbook playbooks/site.yml --limit 'mairie360_argocd:mairie360_instances' --tags labels
 ```
-
-Argo CD then deletes ingress-nginx from that machine and installs Traefik.
-Flip `global.ingressController` in the instance's `values.yaml` in
-`Deploiment` right after. Rollback: set `ingress_controller: nginx` again (or
-remove it), same command, and revert the values.
 
 ## Promotion per environment (MAIR-345, MAIR-346)
 
@@ -769,7 +755,7 @@ Versions are pinned in `inventory/group_vars/all.yml` and bumped through a PR:
 
 | Variable | Pin | Why this one |
 |---|---|---|
-| `k3s_version` | `v1.35.8+k3s1` | Kubernetes 1.35 is supported upstream until 2027-02-28 and is the only minor inside every matrix of the stack: Cilium 1.20 (1.33-1.36), Argo CD 3.4 (1.32-1.35), cert-manager 1.21 (1.33-1.36), ingress-nginx controller 1.15 (1.31-1.35) and Traefik 3.7 (>= 1.25), all deployed by `Deploiment` |
+| `k3s_version` | `v1.35.8+k3s1` | Kubernetes 1.35 is supported upstream until 2027-02-28 and is the only minor inside every matrix of the stack: Cilium 1.20 (1.33-1.36), Argo CD 3.4 (1.32-1.35), cert-manager 1.21 (1.33-1.36) and Traefik 3.7 (>= 1.25), all deployed by `Deploiment` |
 | `argocd_version` | `v3.4.9` | Supported 3.x line. 3.5 moves to Helm 4 and is left for a later bump |
 
 **k3s.** `k8s_node` installs the exact `k3s_version` with the `install.sh` of

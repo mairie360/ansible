@@ -79,15 +79,11 @@ node_kernel_version: "7.0.0-38-generic"
 # for a later bump: it moves to Helm 4.
 argocd_version: "v3.4.9"
 
-# Ingress controller of an instance machine (MAIR-260): "nginx" (ingress-nginx,
-# retired upstream in March 2026) or "traefik". Written by k8s_instance_link
-# as the Argo CD cluster label `mairie360.fr/ingress`; the Deploiment AppSets
-# install Traefik where it is "traefik" and ingress-nginx everywhere else, so
-# only one controller owns ports 80/443. Override it per host in
-# inventory/hosts.yml (dev first), together with `global.ingressController`
-# in Deploiment's clusters/<org>/instances/<env>/values.yaml, then apply it
-# with `--tags labels` (README, "Switching an instance to Traefik").
-ingress_controller: "nginx"
+# Ingress controller of an instance machine (MAIR-260, MAIR-1470): Traefik, the
+# only one Deploiment installs since ingress-nginx is gone. Written by
+# k8s_instance_link as the Argo CD cluster label `mairie360.fr/ingress`, which
+# the Traefik AppSet selects on; that role refuses any other value.
+ingress_controller: "traefik"
 
 # Réseau interne k3s : sans ces autorisations UFW, le pare-feu casse le trafic
 # entre pods (CoreDNS en CrashLoop, services injoignables).

@@ -88,6 +88,7 @@ bash tests/mair_244_site_phase_tags_test.sh           # each phase tag selects i
 ansible-playbook tests/mair_1297_ssh_over_wireguard_test.yml  # team peers on the hub, public SSH rules, sshd
 ansible-playbook tests/mair_1303_k3s_secrets_encryption_test.yml  # k3s secrets encryption sequence
 ansible-playbook tests/mair_1305_argocd_rbac_test.yml  # Argo CD default role, initial secret deletion
+ansible-playbook tests/mair_1470_ingress_controller_test.yml  # Traefik by default, nothing else accepted
 python3 tests/mair_1076_check_mode_guard_test.py      # static, needs PyYAML (pyyaml==6.0.3): k8s_node tasks needing ufw / fail2ban / auditd carry the check-mode guard
 bash tests/mair_244_restore_sealing_key_test.sh       # sealing key restore (PyYAML)
 bash tests/mair_677_secret_scan_test.sh               # Gitleaks rules (docker)
@@ -154,9 +155,9 @@ No playbook or role change:
 - `node_kernel_version` (`group_vars/all.yml`) pins the kernel every machine boots (GRUB + apt holds):
   `7.0.0-44-generic` breaks Postgres 18. The role never reboots unless `-e node_kernel_reboot=true`;
   verify.yml reports `kernel-version` meanwhile (README, "Kernel pin and graceful shutdown").
-- `ingress_controller` (`nginx` by default) becomes the `mairie360.fr/ingress` cluster label in
-  phase 3; switch a machine with the host var + `--tags labels`, together with
-  `global.ingressController` in its Deploiment values (Deploiment ADR 0001).
+- `ingress_controller` (`traefik`, the only value `k8s_instance_link` accepts, MAIR-1470) becomes the
+  `mairie360.fr/ingress` cluster label in phase 3, which Deploiment's Traefik AppSet selects on
+  (Deploiment ADR 0001): a machine without it gets no ingress controller.
 - `deploiment_env_revisions` (dev → `main`, staging / prod → their branches) and
   `deploiment_auto_sync_envs` (`dev` only: staging is synced by hand since 2026-11-20) only take
   effect after re-running `k8s_argocd`.

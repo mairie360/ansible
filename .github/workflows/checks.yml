@@ -146,6 +146,8 @@ jobs:
         run: ansible-playbook tests/mair_1303_k3s_secrets_encryption_test.yml
       - name: Check the Argo CD access control
         run: ansible-playbook tests/mair_1305_argocd_rbac_test.yml
+      - name: Check the ingress controller default
+        run: ansible-playbook tests/mair_1470_ingress_controller_test.yml
       - name: Collect the public UFW profiles
         run: bash tests/ufw_public_profiles_test.sh
       - name: Install PyYAML
