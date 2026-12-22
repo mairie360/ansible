@@ -491,7 +491,10 @@ left: dropping them silently would roll the instance back to its pinned tags.
 # 1. First run: the play stops and prints, per Application, the tags written outside git.
 ansible-playbook playbooks/site.yml --limit mairie360_argocd:mairie360_instances
 # 2. Pin the prod tags to keep in Deploiment clusters/_base/prod.yaml (PR + Promote).
-#    dev and staging need nothing: the git write-back commits the newest tags on its next pass.
+#    staging needs nothing: the git write-back commits the newest tags on its next pass.
+#    dev: its tags arrive through a pull request, and this first run stopped before applying the
+#    new ImageUpdater. Pin the tags listed in 1. in dev's values.yaml and wait for the merge
+#    before step 3, else dev rolls back to the older tags of values.yaml.
 # 3. Remove the leftover parameters; the ApplicationSet then follows git only.
 ansible-playbook playbooks/site.yml --limit mairie360_argocd:mairie360_instances \
   -e image_updater_clear_parameters=true
