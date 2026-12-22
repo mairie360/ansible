@@ -51,10 +51,7 @@ image_updater_policies:
   dev:
     strategy: newest-build
     allow_tags: 'regexp:^([0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+|dev-[0-9a-f]{7,40})$'
-    # Direct commit, no pull request, on deploiment_repo_branch (main by
-    # default, the revision dev follows): the write-back account must bypass
-    # that branch's ruleset. It only ever edits dev's values.yaml.
-    pull_request: false
+    pull_request: true
     target: values.yaml
   staging:
     strategy: newest-build
