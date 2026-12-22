@@ -58,11 +58,11 @@
       loop_control:
         label: "{{ item.metadata.name }}"
 
-    - name: Dev commits straight onto its revision into its values.yaml, without a PR
+    - name: Dev opens pull requests on main against its values.yaml
       ansible.builtin.assert:
         that:
           - cfg.branch == deploiment_repo_branch
-          - "'pullRequest' not in cfg"
+          - cfg.pullRequest.github == {}
           - cfg.writeBackTarget == 'helmvalues:/clusters/mairie360/instances/dev/values.yaml'
         fail_msg: "{{ cfg | to_json }}"
       vars:

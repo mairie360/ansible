@@ -469,7 +469,7 @@ reverted and shown as drift.
 
 | Environment | Who moves the image tags | Where |
 |---|---|---|
-| dev | argocd-image-updater, newest `X.Y.Z-dev.N` (or `dev-<sha>` from the previous CICD major, MAIR-1272) | a direct `chore(deps)` commit on `main` editing `clusters/<org>/instances/dev/values.yaml` (the write-back account is a bypass actor of main's ruleset) |
+| dev | argocd-image-updater, newest `X.Y.Z-dev.N` (or `dev-<sha>` from the previous CICD major, MAIR-1272) | a `chore(deps)` PR on `main` editing `clusters/<org>/instances/dev/values.yaml`, auto-merged by Deploiment's `image-updater-automerge` workflow once CI passes |
 | staging | argocd-image-updater, newest `X.Y.Z-rc.N` (or `staging-<sha>` from the previous CICD major, MAIR-1272) | a commit on the `staging` branch into `clusters/<org>/instances/staging/images.yaml` (read after `values.yaml`); deployed at the next hand sync of staging |
 | prod, clients | nobody: no `ImageUpdater` | the tags pinned in `clusters/_base/prod.yaml`, moved by a reviewed commit and a `Promote` |
 
@@ -478,7 +478,7 @@ Every service is tracked, `database` and `liquibase-migrations` included
 success, so its image is not in the Application). The
 policies live in `image_updater_policies` (`roles/k8s_argocd/defaults/main.yml`).
 The write-back needs a fine-grained token on `mairie360/Deploiment` (contents
-read/write): `DEPLOIMENT_GIT_USER` / `DEPLOIMENT_GIT_TOKEN`,
+and pull requests read/write): `DEPLOIMENT_GIT_USER` / `DEPLOIMENT_GIT_TOKEN`,
 else the `argocd/deploiment-git-creds` already on the Argo CD machine, else a
 prompt.
 
@@ -491,9 +491,10 @@ left: dropping them silently would roll the instance back to its pinned tags.
 # 1. First run: the play stops and prints, per Application, the tags written outside git.
 ansible-playbook playbooks/site.yml --limit mairie360_argocd:mairie360_instances
 # 2. Pin the prod tags to keep in Deploiment clusters/_base/prod.yaml (PR + Promote).
-#    dev and staging need nothing, provided the write-back account (`argocd/deploiment-git-creds`)
-#    may push to `deploiment_repo_branch` (dev: bypass actor of main's ruleset): confirm it first,
-#    else dev's write-back fails on its next pass and dev stays on its current tags.
+#    staging needs nothing: the git write-back commits the newest tags on its next pass.
+#    dev: its tags arrive through a pull request, and this first run stopped before applying the
+#    new ImageUpdater. Pin the tags listed in 1. in dev's values.yaml and wait for the merge
+#    before step 3, else dev rolls back to the older tags of values.yaml.
 # 3. Remove the leftover parameters; the ApplicationSet then follows git only.
 ansible-playbook playbooks/site.yml --limit mairie360_argocd:mairie360_instances \
   -e image_updater_clear_parameters=true
