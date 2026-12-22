@@ -1,0 +1,41 @@
+---
+# MAIR-1470: Traefik is the default ingress controller and the only one accepted, on
+# localhost, no machine touched:
+#
+#   ansible-playbook tests/mair_1470_ingress_controller_test.yml
+#
+# Deploiment installs no other controller: a machine labelled anything else gets none.
+- name: Ingress controller of the instances
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    group_defaults: "{{ lookup('ansible.builtin.file', '../inventory/group_vars/all.yml') | from_yaml }}"
+    link_tasks: "{{ lookup('ansible.builtin.file', '../roles/k8s_instance_link/tasks/main.yml') | from_yaml }}"
+    check_task: "{{ link_tasks | selectattr('name', 'equalto', 'Check ingress_controller') | first }}"
+    label_task: "{{ link_tasks | selectattr('name', 'equalto', 'Label and annotate the cluster as an instance of the group') | first }}"
+  tasks:
+    - name: The default is Traefik
+      ansible.builtin.assert:
+        that:
+          - group_defaults.ingress_controller == 'traefik'
+
+    - name: The role refuses any other controller, also with the labels tag alone
+      ansible.builtin.assert:
+        that:
+          - check_task['ansible.builtin.assert'].that == ["ingress_controller == 'traefik'"]
+          - "'labels' in check_task.tags"
+          - "'labels' in label_task.tags"
+          - link_tasks.index(check_task) < link_tasks.index(label_task)
+
+    - name: Every tracked inventory host that names a controller names Traefik
+      ansible.builtin.assert:
+        that:
+          - controllers | length > 0
+          - controllers | unique == ['traefik']
+        fail_msg: "{{ item }}: {{ controllers }}"
+      vars:
+        controllers: "{{ lookup('ansible.builtin.file', '../inventory/' ~ item) | regex_findall('(?m)^\\s*ingress_controller:\\s*(\\S+)') }}"
+      loop:
+        - hosts.example.yml
+        - ci-mairie360.yml
